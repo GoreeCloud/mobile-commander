@@ -1,8 +1,10 @@
 # Integrations
 
-**Internal revision:** rev.2
+**Internal revision:** rev.3
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-11T01:18:44+00:00
+**Last edited:** 2026-12-11T01:29:26+00:00
 **Status:** Development candidate; no release
 
 Planned: GC UI, Mesh, Identity, Open Sync (consented application state only), Wardveil and GoreeShield. Optional AI clients, Notify and supported networking and upstream Remote Desktop Commander adapter require separate qualification. Android Access is local privilege mediation, not unrestricted remote privilege. No operational integrations verified.
+
+GC UI: source-level Compose theme and canonical palettes integrated from pinned commit 3e7b713f0dd8d0308dfaaae91b724f976db319d3 (MIT), compiled in the local debug APK. Actual visual, accessibility and device qualification pending; all other MIPS remain planned.

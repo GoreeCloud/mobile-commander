@@ -1,0 +1,129 @@
+package com.goreecloud.mobilecommander
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.goreecloud.mobilecommander.core.DiagnosticPolicy.Capability
+import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+    private val session = LocalConsentSession()
+    private var result by mutableStateOf<Map<Capability, String>>(emptyMap())
+    private var approved by mutableStateOf(false)
+    private var notice by mutableStateOf("No local diagnostic session.")
+    private var generation by mutableIntStateOf(0)
+    private val selected = mutableStateListOf<Capability>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val diagnostics = LocalDiagnostics(this)
+        setContent {
+            GoreeCloudExpressiveTheme(dynamicWallpaperColors = false, reduceMotion = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    LaunchedEffect(generation) {
+                        if (approved) {
+                            delay(60_000)
+                            clear("Session expired. Results cleared.")
+                        }
+                    }
+                    Column(
+                        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Text("Mobile Commander", style = MaterialTheme.typography.headlineMedium)
+                        Text("LOCAL PREVIEW", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("Remote access is not available in this build. Nothing leaves this app.",
+                            style = MaterialTheme.typography.bodyLarge)
+                        HorizontalDivider()
+                        Text("Diagnostic access", style = MaterialTheme.typography.titleLarge)
+                        Text("Select the information you want to inspect. Approval lasts up to 60 seconds and ends when you leave the screen.")
+                        Capability.values().forEach { cap ->
+                            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                .toggleable(value = cap in selected, enabled = !approved, role = Role.Checkbox) { checked ->
+                                    if (checked) selected.add(cap) else selected.remove(cap)
+                                }, verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = cap in selected, onCheckedChange = null, enabled = !approved)
+                                Spacer(Modifier.width(12.dp))
+                                Text(label(cap), style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                        if (!approved) {
+                            Button(onClick = {
+                                if (selected.isNotEmpty()) {
+                                    session.approve(selected.toSet())
+                                    approved = true
+                                    generation++
+                                    notice = "Local access approved. Tap Read selected."
+                                }
+                            }, enabled = selected.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                                Text("Approve local inspection")
+                            }
+                        } else {
+                            Button(onClick = {
+                                val next = linkedMapOf<Capability, String>()
+                                selected.forEach { cap ->
+                                    val value = session.read(cap) {
+                                        try { diagnostics.collect(it) }
+                                        catch (_: RuntimeException) { "Unavailable on this device" }
+                                    }
+                                    if (value != null) next[cap] = value
+                                }
+                                if (next.size != selected.size) clear("Session ended. Approve again.")
+                                else { result = next; notice = "Local results. Not shared or saved." }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Read selected") }
+                            OutlinedButton(onClick = { clear("Session stopped. Results cleared.") },
+                                modifier = Modifier.fillMaxWidth()) { Text("Stop and clear") }
+                        }
+                        Text(notice, style = MaterialTheme.typography.bodyMedium)
+                        if (result.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text("Results", style = MaterialTheme.typography.titleLarge)
+                            result.forEach { (cap, value) ->
+                                Text(label(cap), style = MaterialTheme.typography.labelLarge)
+                                Text(value, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                        HorizontalDivider()
+                        Text("About this preview", style = MaterialTheme.typography.titleMedium)
+                        Text("0.1.0-dev.1 · No network, service, pairing, screen capture, privileged access or stored grants.",
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun clear(message: String) {
+        session.stop()
+        approved = false
+        result = emptyMap()
+        selected.clear()
+        notice = message
+        generation++
+    }
+
+    override fun onStop() {
+        clear("Session ended because the screen was left.")
+        super.onStop()
+    }
+
+    private fun label(cap: Capability) = when (cap) {
+        Capability.BATTERY_STATUS -> "Battery level and charging"
+        Capability.STORAGE_SUMMARY -> "Available storage"
+        Capability.DEVICE_INFO -> "Android version"
+    }
+}
