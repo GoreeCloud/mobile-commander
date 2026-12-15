@@ -1,8 +1,8 @@
 # Integrations
 
-**Internal revision:** rev.5
+**Internal revision:** rev.6
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T14:46:44+00:00
+**Last edited:** 2026-12-15T14:57:14+00:00
 **Status:** Development candidate; no release
 
 Planned: GC UI, Mesh, Identity, Open Sync (consented application state only), Wardveil and GoreeShield. Optional AI clients, Notify and supported networking and upstream Remote Desktop Commander adapter require separate qualification. Android Access is local privilege mediation, not unrestricted remote privilege. No operational integrations verified.
@@ -12,3 +12,5 @@ GC UI: source-level Compose theme and canonical palettes integrated from pinned 
 Consent hardening adds local Wardveil-aligned and GoreeShield-aligned safeguards, not live integrations. All six MIPS still require current protected-source and applicable runtime qualification before promotion.
 
 Guidance uses the already-pinned GC UI Compose theme and native components; no new dependencies or remote integrations. Local guide metadata is not synchronized; no Open Sync, Identity, Mesh, Wardveil or GoreeShield runtime qualification is inferred.
+
+Local file inspection uses Android document picker and ContentResolver metadata; no remote integration or new dependency. Existing GC UI theme reused; Mesh, Identity, Open Sync, Wardveil and GoreeShield release qualification remains incomplete.

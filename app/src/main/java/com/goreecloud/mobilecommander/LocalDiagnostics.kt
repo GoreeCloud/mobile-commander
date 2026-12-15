@@ -22,6 +22,6 @@ internal class LocalDiagnostics(private val context: Context) {
             val total = Formatter.formatFileSize(context, stats.totalBytes)
             "$available available of $total (app data volume)"
         }
-        Capability.DEVICE_INFO -> "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}"
+        Capability.DEVICE_INFO -> "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT} · ${Build.MANUFACTURER} ${Build.MODEL}"
     }
 }

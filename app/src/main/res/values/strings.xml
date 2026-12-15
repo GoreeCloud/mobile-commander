@@ -2,7 +2,7 @@
     <string name="app_name">Mobile Commander</string>
     <string name="guide_step">SETUP · Step %1$d of %2$d</string>
     <string name="guide_welcome">Your device, your control</string>
-    <string name="guide_welcome_detail">Inspect battery, storage and Android version directly on this device. This preview works offline and does not connect to remote clients.</string>
+    <string name="guide_welcome_detail">Inspect battery, storage, Android version and device model directly on this device. This preview works offline and does not connect to remote clients.</string>
     <string name="guide_privacy">Private by design</string>
     <string name="guide_privacy_detail">Nothing is shared or uploaded. Every inspection requires a separate approval. Access expires after 60 seconds or when the app loses focus. Results are cleared when the session ends.</string>
     <string name="guide_first_action">Start with an inspection</string>
@@ -20,4 +20,16 @@
     <string name="tip_results">Results are temporary. Tap Read selected to refresh them or Stop and clear to end the session.</string>
     <string name="tip_dismiss">Dismiss tips</string>
     <string name="tip_replay">Show tips again</string>
+    <string name="file_heading">File inspection</string>
+    <string name="file_boundary">Local only. Choose one file using the Android picker and inspect its name, size and type. Nothing is transmitted or saved. Remote access is unavailable in this build.</string>
+    <string name="file_enable">Allow local file inspection</string>
+    <string name="file_choose">Choose a file</string>
+    <string name="file_selected">One file selected</string>
+    <string name="file_inspect">Inspect selected file</string>
+    <string name="file_loading">Inspecting file information…</string>
+    <string name="file_unavailable">File information is unavailable. Choose a file and try again.</string>
+    <string name="file_unknown">Unavailable</string>
+    <string name="file_name">Name: %1$s</string>
+    <string name="file_type">Type: %1$s</string>
+    <string name="file_size">Size: %1$s</string>
 </resources>

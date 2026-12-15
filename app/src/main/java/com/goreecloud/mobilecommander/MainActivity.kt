@@ -1,6 +1,9 @@
 package com.goreecloud.mobilecommander
 
 import android.content.SharedPreferences
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import android.text.format.Formatter
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
@@ -8,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.edit
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +27,10 @@ import androidx.compose.ui.unit.dp
 import com.goreecloud.mobilecommander.core.DiagnosticPolicy.Capability
 import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val session = LocalConsentSession(SystemClock::elapsedRealtime)
@@ -34,6 +42,33 @@ class MainActivity : ComponentActivity() {
     private lateinit var guidancePreferences: SharedPreferences
     private var guidance by mutableStateOf(GuidanceProgress.restore(null, null))
     private var replayStep by mutableStateOf<Int?>(null)
+    private var fileAccess by mutableStateOf(LocalFileAccess.initial())
+    private var fileUri by mutableStateOf<Uri?>(null)
+    private var fileDetails by mutableStateOf<LocalFileDetails?>(null)
+    private var fileBusy by mutableStateOf(false)
+    private var fileUnavailable by mutableStateOf(false)
+    private var fileJob: Job? = null
+
+    private val filePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (fileAccess.enabled && fileAccess.pickerPending) {
+            fileAccess = fileAccess.finishPicker()
+            fileUri = uri?.takeIf { it.scheme == "content" }
+        }
+    }
+
+    private fun clearFileInspection() {
+        fileJob?.cancel()
+        fileJob = null
+        fileUri = null
+        fileDetails = null
+        fileBusy = false
+        fileUnavailable = false
+    }
+
+    private fun disableFileInspection() {
+        fileAccess = fileAccess.disable()
+        clearFileInspection()
+    }
 
     private fun saveGuidance(next: GuidanceProgress) {
         guidancePreferences.edit {
@@ -63,6 +98,7 @@ class MainActivity : ComponentActivity() {
         val stored = guidancePreferences.all
         guidance = GuidanceProgress.restore(stored["setup_step"], stored["tips_dismissed"])
         val diagnostics = LocalDiagnostics(this)
+        val fileInspector = LocalFileInspector(contentResolver)
         setContent {
             GoreeCloudExpressiveTheme(dynamicWallpaperColors = false, reduceMotion = true) {
                 Surface(Modifier.fillMaxSize()) {
@@ -76,6 +112,7 @@ class MainActivity : ComponentActivity() {
                             delay(remaining)
                         }
                     }
+                    val fileScope = rememberCoroutineScope()
                     val guideStep = replayStep ?: guidance.step
                     BackHandler(enabled = replayStep != null || guideStep in 1 until GuidanceProgress.COMPLETE) {
                         if (replayStep == 0) replayStep = null else backGuide()
@@ -151,6 +188,60 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             HorizontalDivider()
+                            Text(stringResource(R.string.file_heading), style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.file_boundary), style = MaterialTheme.typography.bodyMedium)
+                            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                .toggleable(value = fileAccess.enabled, role = Role.Switch) { enabled ->
+                                    if (enabled) fileAccess = fileAccess.enable() else disableFileInspection()
+                                }, verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.file_enable), modifier = Modifier.weight(1f))
+                                Switch(checked = fileAccess.enabled, onCheckedChange = null)
+                            }
+                            if (fileAccess.enabled) {
+                                Button(onClick = {
+                                    clearFileInspection()
+                                    fileAccess = fileAccess.beginPicker()
+                                    try { filePicker.launch("*/*") }
+                                    catch (_: ActivityNotFoundException) {
+                                        fileAccess = fileAccess.finishPicker()
+                                        fileUnavailable = true
+                                    }
+                                }, enabled = !fileAccess.pickerPending && !fileBusy,
+                                    modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.file_choose))
+                                }
+                                if (fileUri != null) {
+                                    Text(stringResource(R.string.file_selected))
+                                    OutlinedButton(onClick = {
+                                        val uri = fileUri ?: return@OutlinedButton
+                                        fileAccess = fileAccess.beginInspection()
+                                        val token = fileAccess.revision
+                                        fileBusy = true
+                                        fileDetails = null
+                                        fileUnavailable = false
+                                        fileJob = fileScope.launch {
+                                            val details = withContext(Dispatchers.IO) { fileInspector.inspect(uri) }
+                                            if (fileAccess.canPublish(token)) {
+                                                fileDetails = details
+                                                fileUnavailable = details == null
+                                                fileBusy = false
+                                            }
+                                        }
+                                    }, enabled = !fileBusy, modifier = Modifier.fillMaxWidth()) {
+                                        Text(stringResource(R.string.file_inspect))
+                                    }
+                                }
+                                if (fileBusy) Text(stringResource(R.string.file_loading))
+                                if (fileUnavailable) Text(stringResource(R.string.file_unavailable))
+                                fileDetails?.let { details ->
+                                    val unknown = stringResource(R.string.file_unknown)
+                                    Text(stringResource(R.string.file_name, details.name ?: unknown))
+                                    Text(stringResource(R.string.file_type, details.mime ?: unknown))
+                                    Text(stringResource(R.string.file_size,
+                                        details.size?.let { Formatter.formatFileSize(this@MainActivity, it) } ?: unknown))
+                                }
+                            }
+                            HorizontalDivider()
                             Text("About this preview", style = MaterialTheme.typography.titleMedium)
                             Text("0.1.0-dev.1 · No network, service, pairing, screen capture, privileged access or stored grants.",
                                 style = MaterialTheme.typography.bodyMedium)
@@ -158,6 +249,7 @@ class MainActivity : ComponentActivity() {
                             Text(stringResource(R.string.guide_support), style = MaterialTheme.typography.titleMedium)
                             TextButton(onClick = {
                                 clear("Session ended. Setup guide opened.")
+                                disableFileInspection()
                                 replayStep = 0
                             }) { Text(stringResource(R.string.guide_replay)) }
                             if (guidance.tipsDismissed) {
@@ -183,17 +275,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         clear("Session ended because the app was paused.")
+        fileAccess = fileAccess.onBackground()
+        clearFileInspection()
         super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus && approved) clear("Session ended because the window lost focus.")
+        if (!hasFocus) {
+            if (approved) clear("Session ended because the window lost focus.")
+            fileAccess = fileAccess.onBackground()
+            clearFileInspection()
+        }
     }
 
     private fun label(cap: Capability) = when (cap) {
         Capability.BATTERY_STATUS -> "Battery level and charging"
         Capability.STORAGE_SUMMARY -> "Available storage"
-        Capability.DEVICE_INFO -> "Android version"
+        Capability.DEVICE_INFO -> "Android version and device model"
     }
 }

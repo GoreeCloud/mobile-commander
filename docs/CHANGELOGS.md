@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.5
+**Internal revision:** rev.6
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T14:46:44+00:00
+**Last edited:** 2026-12-15T14:57:14+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -22,3 +22,5 @@ Consent hardening: replaced wall-clock approval timing with monotonic elapsed re
 First-use guidance increment: added bounded setup progress, explicit completion, contextual tips, local preference continuity and guide replay. Initial compile warned about generated data-class copy visibility; use consistent private constructor/copy visibility to enforce the state model boundary. Strict lint review found a SharedPreferences UseKtx warning; use the existing Kotlin extension rather than suppressing lint. No manifest, network or dependency changes.
 
 Final local verification: 27 core cases and 18 Android JVM cases (6 guidance + 12 consent) passed with zero skipped/failed cases, zero lint findings and debug APK assembly succeeded. Debug APK v2 signature verified; SHA-256 1c548eeff9236b01471d07a8a873bc3fed63a1da19022bd3455610db391b1984, 33416381 bytes. No Android runtime test or release. AGP 9.2.0 SDK 37.1 compatibility warning remains; no suppression. Rollback by reviewed revert on the feature branch.
+
+Local file metadata inspection: explicit switch, system picker, transient selection, asynchronous metadata lookup and stale-result rejection. Added seven tests for default-off state, picker lifecycle, revocation, replacement and untrusted metadata labels. Local verification: 27 core policy and 25 Android JVM tests passed (7 file-access cases); assembleDebug and lintDebug passed, zero lint findings. Debug APK signature verified; SHA-256 5da2d6688f0710de610403f2f4a590db4466dfab54ba68fbfa6f2df0b29bb6cd, 33421465 bytes. No device/runtime qualification. SDK compatibility warning remains. No network, file-content transfer or remote command execution.

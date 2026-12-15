@@ -1,8 +1,8 @@
 # GoreeCloud Mobile Commander
 
-**Internal revision:** rev.5
+**Internal revision:** rev.6
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T14:46:44+00:00
+**Last edited:** 2026-12-15T14:57:14+00:00
 **Status:** Development candidate; no release
 
 Native Android-first, consent-driven mobile device agent and self-hosted scoped AI access gateway. I intend to support explicit enrollment, device diagnostics, permitted files, approved routines and independent client revocation. Optional Remote Desktop Commander compatibility is subject to upstream authorization and qualification. A dependency-free Java 8-compatible local diagnostic admission contract is implemented in this development candidate. No gateway or remote connection is implemented; the Android local preview is described below. Run `sh scripts/test-core.sh` with JDK 17+ (tested using JDK 21). The contract checks local enablement, device/principal match, expiry, revocation and explicit capability scope; trusted authentication and fresh grant retrieval are separate unimplemented adapter responsibilities. Apache-2.0 applies to first-party repository materials; third-party reuse requires separate review. See [roadmap](docs/ROADMAP.md), [planned features](docs/PLANNED%20FEATURES.md), and [integrations](docs/INTEGRATIONS.md).
@@ -15,3 +15,6 @@ The local preview now measures the 60-second approval using Android elapsed real
 
 ### First-use guidance
 A three-step, non-card Compose setup guide explains offline inspection, privacy, and the first diagnostic action. Setup progress and tip dismissal are stored only in private local preferences; support controls replay education without granting access. Completing or replaying setup never approves diagnostics. Runtime visual/accessibility qualification is pending.
+
+### Local file inspection
+Enable local file inspection, choose a single file using the Android system picker, then inspect its name, size and type. Turning inspection off clears app-held selection and results; ordinary backgrounding clears inspection state. No content is opened or transferred. The picker can use Android document providers. Device diagnostics now include manufacturer and model. Remote connectivity remains unavailable.
