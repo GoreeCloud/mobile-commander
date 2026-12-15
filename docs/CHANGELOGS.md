@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.7
+**Internal revision:** rev.8
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T15:04:43+00:00
+**Last edited:** 2026-12-15T15:10:52+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -26,3 +26,5 @@ Final local verification: 27 core cases and 18 Android JVM cases (6 guidance + 1
 Local file metadata inspection: explicit switch, system picker, transient selection, asynchronous metadata lookup and stale-result rejection. Added seven tests for default-off state, picker lifecycle, revocation, replacement and untrusted metadata labels. Local verification: 27 core policy and 25 Android JVM tests passed (7 file-access cases); assembleDebug and lintDebug passed, zero lint findings. Debug APK signature verified; SHA-256 5da2d6688f0710de610403f2f4a590db4466dfab54ba68fbfa6f2df0b29bb6cd, 33421465 bytes. No device/runtime qualification. SDK compatibility warning remains. No network, file-content transfer or remote command execution.
 
 Added diagnostic countdown and localized plural formatting, progress indicator, and Android CancellationSignal for local metadata queries. Two new consent regression tests exercise boundary rounding and revocation. Initial plural lint warning corrected without suppression. Local verification: 27 core policy and 27 Android JVM cases (14 consent, 7 file-access, 6 guidance) passed; zero lint findings; debug APK assembly and v2 signature verification passed. SHA-256 9f97cedfc4a8ed224f87ea5b89914a523a63627c064bad101aac7724a7fe8d1d, 33421749 bytes. SDK 37.1 compatibility warning remains. No runtime/device qualification.
+
+Added strict Android report validation and seven disposable fixture tests, executed by the existing core CI job. Local fixture tests 7/7 and core 27/27 passed. SDK 37.0 trial rejected by four Compose 1.13.0 dependencies; SDK 37.1 restored. Newer AGP qualification is separate from this commit and not yet accepted.

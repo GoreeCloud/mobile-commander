@@ -1,8 +1,8 @@
 # Roadmap
 
-**Internal revision:** rev.7
+**Internal revision:** rev.8
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T15:04:43+00:00
+**Last edited:** 2026-12-15T15:10:52+00:00
 **Status:** Development candidate; no release
 
 First qualify Android lifecycle and upstream compatibility/licensing. Next implement native Android agent and real device tests, then an authenticated outbound gateway and typed tools. Qualify applicable MIPS and integrations individually before advanced capabilities, platform expansion and release. Require tested security, accessibility, recovery, packaging, review and CI; no dates or release claims.
@@ -18,3 +18,5 @@ Next runtime QA: on a disposable Android emulator, verify automatic setup, backw
 Local file metadata foundation added. Next verify real Android picker cancellation, background/return, revoked access, accessibility and local diagnostic behavior with disposable fixtures. Preserve separate qualification gates for authorized remote interfaces. No release or production connectivity.
 
 Next verify actual countdown display, picker lifecycle, cancellation with a slow synthetic provider, accessibility and approved emulator/device isolation. No new permissions or remote execution. Local verification: 27 core policy and 27 Android JVM cases (14 consent, 7 file-access, 6 guidance) passed; zero lint findings; debug APK assembly and v2 signature verification passed. SHA-256 9f97cedfc4a8ed224f87ea5b89914a523a63627c064bad101aac7724a7fe8d1d, 33421749 bytes. SDK 37.1 compatibility warning remains. No runtime/device qualification.
+
+Use the strict report verifier after every successful fresh Android build; retain exact-revision, signature and runtime qualification as separate checks. SDK 37.1 is required by the current Compose dependencies, so do not suppress AAR validation or downgrade the SDK to silence a warning.
