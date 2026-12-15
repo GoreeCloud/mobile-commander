@@ -1,1 +1,23 @@
-<resources><string name="app_name">Mobile Commander</string></resources>
+<resources>
+    <string name="app_name">Mobile Commander</string>
+    <string name="guide_step">SETUP · Step %1$d of %2$d</string>
+    <string name="guide_welcome">Your device, your control</string>
+    <string name="guide_welcome_detail">Inspect battery, storage and Android version directly on this device. This preview works offline and does not connect to remote clients.</string>
+    <string name="guide_privacy">Private by design</string>
+    <string name="guide_privacy_detail">Nothing is shared or uploaded. Every inspection requires a separate approval. Access expires after 60 seconds or when the app loses focus. Results are cleared when the session ends.</string>
+    <string name="guide_first_action">Start with an inspection</string>
+    <string name="guide_first_action_detail">Choose only the diagnostics you want, approve local inspection, then tap Read selected. Stop and clear ends the session immediately. Finishing setup does not grant access.</string>
+    <string name="guide_finish">Open diagnostics</string>
+    <string name="guide_next">Continue</string>
+    <string name="guide_back">Back</string>
+    <string name="guide_exit">Exit guide</string>
+    <string name="guide_support">Support and guidance</string>
+    <string name="guide_replay">Revisit setup</string>
+    <string name="tip_heading">Quick tip</string>
+    <string name="tip_select">Select one or more diagnostic checkboxes to enable the approval button.</string>
+    <string name="tip_approve">Tap Approve local inspection to start a short session for the selected diagnostics.</string>
+    <string name="tip_read">Tap Read selected to collect the approved information. Use Stop and clear to revoke access.</string>
+    <string name="tip_results">Results are temporary. Tap Read selected to refresh them or Stop and clear to end the session.</string>
+    <string name="tip_dismiss">Dismiss tips</string>
+    <string name="tip_replay">Show tips again</string>
+</resources>

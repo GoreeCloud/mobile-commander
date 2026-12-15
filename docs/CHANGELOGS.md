@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.4
+**Internal revision:** rev.5
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T14:41:08+00:00
+**Last edited:** 2026-12-15T14:46:44+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -18,3 +18,7 @@ Android lint initially found MissingClass on a manifest removal marker (merger p
 Native development preview: local session UI and read-only collectors; pinned MIT GC UI theme/palettes reused with license. Gradle 9.4.1 / AGP 9.2.0 offline build, 5 local session tests and lint passed after manifest merge marker and backup exclusions corrected. Retained SDK compatibility warning; no device runtime or remote service.
 
 Consent hardening: replaced wall-clock approval timing with monotonic elapsed realtime, permanently clears invalid/expired grants, rechecks consent after collection and revokes on pause or focus loss. Secure window protection enabled. Added seven regression cases; 27 core cases and 12 consent tests passed, debug assembly and lint passed. SDK 37.1 compatibility warning and native dependency strip warning retained; no test or lint suppression. Debug APK verified, not installed. Rollback: reviewed revert on development branch.
+
+First-use guidance increment: added bounded setup progress, explicit completion, contextual tips, local preference continuity and guide replay. Initial compile warned about generated data-class copy visibility; use consistent private constructor/copy visibility to enforce the state model boundary. Strict lint review found a SharedPreferences UseKtx warning; use the existing Kotlin extension rather than suppressing lint. No manifest, network or dependency changes.
+
+Final local verification: 27 core cases and 18 Android JVM cases (6 guidance + 12 consent) passed with zero skipped/failed cases, zero lint findings and debug APK assembly succeeded. Debug APK v2 signature verified; SHA-256 1c548eeff9236b01471d07a8a873bc3fed63a1da19022bd3455610db391b1984, 33416381 bytes. No Android runtime test or release. AGP 9.2.0 SDK 37.1 compatibility warning remains; no suppression. Rollback by reviewed revert on the feature branch.
