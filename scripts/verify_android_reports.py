@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 
 REQUIRED = {
     "com.goreecloud.mobilecommander.GuidanceProgressTest": 6,
+    "com.goreecloud.mobilecommander.LocalCapacityTest": 4,
     "com.goreecloud.mobilecommander.LocalConsentSessionTest": 14,
     "com.goreecloud.mobilecommander.LocalFileAccessTest": 7,
 }

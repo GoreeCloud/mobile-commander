@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.9
+**Internal revision:** rev.10
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T15:23:35+00:00
+**Last edited:** 2026-12-15T15:28:43+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -30,3 +30,7 @@ Added diagnostic countdown and localized plural formatting, progress indicator, 
 Added strict Android report validation and seven disposable fixture tests, executed by the existing core CI job. Local fixture tests 7/7 and core 27/27 passed. SDK 37.0 trial rejected by four Compose 1.13.0 dependencies; SDK 37.1 restored. Newer AGP qualification is separate from this commit and not yet accepted.
 
 Added fresh-build verification entry point, test identity checks and output freshness checks. Full local run succeeded: 27 core policy, 27 Android JVM, 11 verifier fixture tests (65 total), all 52 actionable Gradle tasks executed, zero lint findings, debug APK v2 signature verified. APK 32986625 bytes, SHA-256 839cee2a6df2368f676a4b776892182f1c7088fd94a27217f63b503677344682. Gradle 9.4.1/AGP 9.2.0/SDK 37.1 retained. Newer AGP 9.3.2 trial assembled but lint dependency 32.3.2 unavailable offline; SDK 37.0 trial rejected by Compose metadata. No compatibility warning suppression, remote access or runtime qualification.
+
+Expanded local device diagnostics with validated capacity, available memory and processors available to the application, bounded platform labels and stop-all-inspections control. Corrected storage wording to distinguish unavailable capacity from actual used capacity, since reserved storage can be included. Four capacity-validation regression tests added; the report verifier requires the new suite.
+
+Final local verification: 27 core policy, 31 Android JVM and 11 report-verifier fixtures passed (69 total), all 52 actionable tasks executed, zero lint findings, APK v2 signature verified. Debug APK 32990969 bytes; SHA-256 1f24d866dd848d8cf4305b08c9d0f7a3ff37b2fced2b90f74de3a78e6eba5de3. No runtime qualification. GC UI theme source drift observed against protected upstream 11b3904c1b1bb9c0cd6f4cc292e30a7d6b349c68; update remains a separate qualified change.

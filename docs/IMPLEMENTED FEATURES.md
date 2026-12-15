@@ -1,8 +1,8 @@
 # Implemented features
 
-**Internal revision:** rev.7
+**Internal revision:** rev.8
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T15:04:43+00:00
+**Last edited:** 2026-12-15T15:28:43+00:00
 **Status:** Development candidate; no release
 
 Development candidate: pure local diagnostic policy for three enumerated read-only capabilities; immutable grant scope, explicit device/principal binding, half-open expiry interval, revocation and local stop. Local deterministic JVM tests cover positive and denial cases. The pure core itself performs no diagnostic collection, network, authentication, grant storage, replay defense or live integration. No release or physical-device evidence. Maintain exact revision, platform, test and deployment evidence when available. Stable Release Readiness: not assessable.
@@ -18,3 +18,7 @@ Final local verification: 27 core cases and 18 Android JVM cases (6 guidance + 1
 Local-only file metadata source and JVM qualification: one explicitly selected content URI, no persistent grant requested, no file-content reads or writes. Disable clears app-held selection and results; ordinary pause/focus loss clears state except while awaiting the picker. Provider interactions and actual lifecycle transitions remain to be tested on Android. Added device manufacturer/model to the existing locally approved device info collector. Local verification: 27 core policy and 25 Android JVM tests passed (7 file-access cases); assembleDebug and lintDebug passed, zero lint findings. Debug APK signature verified; SHA-256 5da2d6688f0710de610403f2f4a590db4466dfab54ba68fbfa6f2df0b29bb6cd, 33421465 bytes. No device/runtime qualification. SDK compatibility warning remains. No network, file-content transfer or remote command execution.
 
 Local diagnostic countdown and progress indicator added; owner stop, pause, expiry and clock regression continue to clear approval. File metadata cancellation is requested through Android CancellationSignal and stale results remain discarded. Cancellation effectiveness and display behavior still need Android runtime tests. Local verification: 27 core policy and 27 Android JVM cases (14 consent, 7 file-access, 6 guidance) passed; zero lint findings; debug APK assembly and v2 signature verification passed. SHA-256 9f97cedfc4a8ed224f87ea5b89914a523a63627c064bad101aac7724a7fe8d1d, 33421749 bytes. SDK 37.1 compatibility warning remains. No runtime/device qualification.
+
+Local device-information scope now includes memory availability and app-visible processor count, with validated capacity and unknown-data fallback. Added a stop-all-inspections control that clears the diagnostic grant and file inspection state. Local only; runtime and accessibility verification remain outstanding.
+
+Final local verification: 27 core policy, 31 Android JVM and 11 report-verifier fixtures passed (69 total), all 52 actionable tasks executed, zero lint findings, APK v2 signature verified. Debug APK 32990969 bytes; SHA-256 1f24d866dd848d8cf4305b08c9d0f7a3ff37b2fced2b90f74de3a78e6eba5de3. No runtime qualification. GC UI theme source drift observed against protected upstream 11b3904c1b1bb9c0cd6f4cc292e30a7d6b349c68; update remains a separate qualified change.

@@ -137,6 +137,14 @@ class MainActivity : ComponentActivity() {
                             Text("LOCAL PREVIEW", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             Text("Remote access is not available in this build. Nothing leaves this app.",
                                 style = MaterialTheme.typography.bodyLarge)
+                            if (approved || fileAccess.enabled) {
+                                OutlinedButton(onClick = {
+                                    clear(getString(R.string.all_inspections_stopped))
+                                    disableFileInspection()
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.stop_all_inspections))
+                                }
+                            }
                             HorizontalDivider()
                             Text("Diagnostic access", style = MaterialTheme.typography.titleLarge)
                             Text("Select the information you want to inspect. Approval lasts up to 60 seconds and ends when the app loses its resumed state.")
@@ -309,6 +317,6 @@ class MainActivity : ComponentActivity() {
     private fun label(cap: Capability) = when (cap) {
         Capability.BATTERY_STATUS -> "Battery level and charging"
         Capability.STORAGE_SUMMARY -> "Available storage"
-        Capability.DEVICE_INFO -> "Android version and device model"
+        Capability.DEVICE_INFO -> getString(R.string.device_info_scope)
     }
 }

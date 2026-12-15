@@ -1,8 +1,8 @@
 # Roadmap
 
-**Internal revision:** rev.9
+**Internal revision:** rev.10
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T15:23:35+00:00
+**Last edited:** 2026-12-15T15:28:43+00:00
 **Status:** Development candidate; no release
 
 First qualify Android lifecycle and upstream compatibility/licensing. Next implement native Android agent and real device tests, then an authenticated outbound gateway and typed tools. Qualify applicable MIPS and integrations individually before advanced capabilities, platform expansion and release. Require tested security, accessibility, recovery, packaging, review and CI; no dates or release claims.
@@ -22,3 +22,5 @@ Next verify actual countdown display, picker lifecycle, cancellation with a slow
 Use the strict report verifier after every successful fresh Android build; retain exact-revision, signature and runtime qualification as separate checks. SDK 37.1 is required by the current Compose dependencies, so do not suppress AAR validation or downgrade the SDK to silence a warning.
 
 Use the repeatable offline verification command before publication of Android changes. Remaining qualification: newer supported toolchain including its lint artifacts, disposable emulator and real-device behavior, accessible UI and exact protected-main MIPS source currency. No release promotion from build checks alone.
+
+Qualify the expanded local summary and stop-all control on a disposable emulator and physical device; verify screen-reader labels and lifecycle behavior. No new network or storage permissions. Remote access remains unavailable.

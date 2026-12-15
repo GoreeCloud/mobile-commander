@@ -1,8 +1,8 @@
 # GoreeCloud Mobile Commander
 
-**Internal revision:** rev.9
+**Internal revision:** rev.10
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T15:23:35+00:00
+**Last edited:** 2026-12-15T15:28:43+00:00
 **Status:** Development candidate; no release
 
 Native Android-first, consent-driven mobile device agent and self-hosted scoped AI access gateway. I intend to support explicit enrollment, device diagnostics, permitted files, approved routines and independent client revocation. Optional Remote Desktop Commander compatibility is subject to upstream authorization and qualification. A dependency-free Java 8-compatible local diagnostic admission contract is implemented in this development candidate. No gateway or remote connection is implemented; the Android local preview is described below. Run `sh scripts/test-core.sh` with JDK 17+ (tested using JDK 21). The contract checks local enablement, device/principal match, expiry, revocation and explicit capability scope; trusted authentication and fresh grant retrieval are separate unimplemented adapter responsibilities. Apache-2.0 applies to first-party repository materials; third-party reuse requires separate review. See [roadmap](docs/ROADMAP.md), [planned features](docs/PLANNED%20FEATURES.md), and [integrations](docs/INTEGRATIONS.md).
@@ -27,3 +27,6 @@ After a fresh successful build, run `python3 -B scripts/verify_android_reports.p
 
 ### Repeatable offline Android verification
 With a qualified absolute Gradle executable in GRADLE and the installed SDK in ANDROID_HOME, run `sh scripts/test-android.sh`. This runs core policy and report fixtures, forces Android build/test/lint tasks to execute, checks report and APK modification timestamps against the recorded start, validates unique test identities, and verifies the debug signature. It assumes trusted local tools, an isolated checkout and reliable filesystem timestamps; it is not cryptographic source attestation or device qualification.
+
+### Expanded local device summary
+Explicitly approved device information includes Android version, model, memory availability and processor count available to the app. The storage summary distinguishes capacity available to the app from capacity not available to it, which can include reserved space. Stop all local inspections clears diagnostics and disables file metadata inspection together. No persistent or remote access.
