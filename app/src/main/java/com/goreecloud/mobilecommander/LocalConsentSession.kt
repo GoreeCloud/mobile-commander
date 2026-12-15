@@ -4,33 +4,62 @@ import com.goreecloud.mobilecommander.core.DiagnosticPolicy
 import com.goreecloud.mobilecommander.core.DiagnosticPolicy.Capability
 import com.goreecloud.mobilecommander.core.DiagnosticPolicy.Decision
 import java.time.Instant
-import java.time.Clock
 
-/**
- * A process-local, foreground-only preview. It is deliberately not a remote
- * principal or authenticated device identity. Android lifecycle revokes it.
- * All access occurs synchronously on the owning UI thread.
+/** Process-local, foreground-only consent; the supplied clock must be monotonic.
+ * Android supplies SystemClock.elapsedRealtime, including time spent asleep.
+ * The synthetic epoch is solely an adapter to the pure policy, not UTC or a
+ * transferable credential. All calls are synchronous on the owning UI thread.
  */
-internal class LocalConsentSession(private val clock: Clock = Clock.systemUTC()) {
+internal class LocalConsentSession(private val elapsedRealtimeMillis: () -> Long) {
     private var grant: DiagnosticPolicy.Grant? = null
-    private var enabled = false
-    fun approve(scopes: Set<Capability>) {
+    private var startedAt = 0L
+    private var lastObserved = 0L
+
+    fun approve(scopes: Set<Capability>): Boolean {
         stop()
         require(scopes.isNotEmpty())
-        val now = clock.instant()
-        grant = DiagnosticPolicy.Grant(DEVICE, PRINCIPAL, scopes, now, now.plusSeconds(60), false)
-        enabled = true
+        val now = elapsedRealtimeMillis()
+        if (now < 0L) return false
+        startedAt = now
+        lastObserved = now
+        grant = DiagnosticPolicy.Grant(DEVICE, PRINCIPAL, scopes,
+            Instant.EPOCH, Instant.EPOCH.plusMillis(DURATION_MILLIS), false)
+        return true
     }
-    fun check(capability: Capability): Decision =
-        DiagnosticPolicy.evaluate(DiagnosticPolicy.Request(DEVICE, PRINCIPAL, capability),
-            grant, DEVICE, clock.instant(), enabled)
-    fun stop() { enabled = false; grant = null }
+
+    private fun elapsed(): Long? {
+        if (grant == null) return null
+        val now = elapsedRealtimeMillis()
+        if (now < lastObserved || now - startedAt >= DURATION_MILLIS) {
+            stop()
+            return null
+        }
+        lastObserved = now
+        return now - startedAt
+    }
+
+    fun remainingMillis(): Long = elapsed()?.let { DURATION_MILLIS - it } ?: 0L
+
+    fun check(capability: Capability): Decision {
+        val active = grant ?: return Decision.LOCAL_ACCESS_DISABLED
+        val age = elapsed() ?: return Decision.EXPIRED
+        return DiagnosticPolicy.evaluate(DiagnosticPolicy.Request(DEVICE, PRINCIPAL, capability),
+            active, DEVICE, Instant.EPOCH.plusMillis(age), true)
+    }
+
+    fun stop() { grant = null; startedAt = 0L; lastObserved = 0L }
+
     fun read(capability: Capability, collector: (Capability) -> String): String? {
         if (check(capability) != Decision.ALLOW) return null
-        return collector(capability)
+        val active = grant
+        val value = collector(capability)
+        // A slow collector or a reentrant stop/reapproval must not publish stale results.
+        return if (grant === active && check(capability) == Decision.ALLOW) value else null
     }
+
     companion object {
         private const val DEVICE = "local-preview"
         private const val PRINCIPAL = "foreground-owner"
+        private const val DURATION_MILLIS = 60_000L
     }
 }

@@ -1,6 +1,8 @@
 package com.goreecloud.mobilecommander
 
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,7 +21,7 @@ import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
-    private val session = LocalConsentSession()
+    private val session = LocalConsentSession(SystemClock::elapsedRealtime)
     private var result by mutableStateOf<Map<Capability, String>>(emptyMap())
     private var approved by mutableStateOf(false)
     private var notice by mutableStateOf("No local diagnostic session.")
@@ -28,15 +30,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         val diagnostics = LocalDiagnostics(this)
         setContent {
             GoreeCloudExpressiveTheme(dynamicWallpaperColors = false, reduceMotion = true) {
                 Surface(Modifier.fillMaxSize()) {
                     LaunchedEffect(generation) {
-                        if (approved) {
-                            delay(60_000)
-                            clear("Session expired. Results cleared.")
+                        while (approved) {
+                            val remaining = session.remainingMillis()
+                            if (remaining == 0L) {
+                                clear("Session expired. Results cleared.")
+                                break
+                            }
+                            delay(remaining)
                         }
                     }
                     Column(
@@ -50,7 +57,7 @@ class MainActivity : ComponentActivity() {
                             style = MaterialTheme.typography.bodyLarge)
                         HorizontalDivider()
                         Text("Diagnostic access", style = MaterialTheme.typography.titleLarge)
-                        Text("Select the information you want to inspect. Approval lasts up to 60 seconds and ends when you leave the screen.")
+                        Text("Select the information you want to inspect. Approval lasts up to 60 seconds and ends when the app loses its resumed state.")
                         Capability.values().forEach { cap ->
                             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
                                 .toggleable(value = cap in selected, enabled = !approved, role = Role.Checkbox) { checked ->
@@ -64,10 +71,13 @@ class MainActivity : ComponentActivity() {
                         if (!approved) {
                             Button(onClick = {
                                 if (selected.isNotEmpty()) {
-                                    session.approve(selected.toSet())
-                                    approved = true
-                                    generation++
-                                    notice = "Local access approved. Tap Read selected."
+                                    if (session.approve(selected.toSet())) {
+                                        approved = true
+                                        generation++
+                                        notice = "Local access approved. Tap Read selected."
+                                    } else {
+                                        clear("Session unavailable. Approve again.")
+                                    }
                                 }
                             }, enabled = selected.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
                                 Text("Approve local inspection")
@@ -82,7 +92,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     if (value != null) next[cap] = value
                                 }
-                                if (next.size != selected.size) clear("Session ended. Approve again.")
+                                if (next.size != selected.size || session.remainingMillis() == 0L) clear("Session ended. Approve again.")
                                 else { result = next; notice = "Local results. Not shared or saved." }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Read selected") }
                             OutlinedButton(onClick = { clear("Session stopped. Results cleared.") },
@@ -116,9 +126,14 @@ class MainActivity : ComponentActivity() {
         generation++
     }
 
-    override fun onStop() {
-        clear("Session ended because the screen was left.")
-        super.onStop()
+    override fun onPause() {
+        clear("Session ended because the app was paused.")
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus && approved) clear("Session ended because the window lost focus.")
     }
 
     private fun label(cap: Capability) = when (cap) {

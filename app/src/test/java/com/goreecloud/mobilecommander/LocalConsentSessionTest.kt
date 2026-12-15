@@ -3,19 +3,13 @@ package com.goreecloud.mobilecommander
 import com.goreecloud.mobilecommander.core.DiagnosticPolicy.Capability.*
 import org.junit.Assert.*
 import org.junit.Test
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 
 class LocalConsentSessionTest {
-    private class TestClock(var time: Instant = Instant.parse("2026-01-01T00:00:00Z")) : Clock() {
-        override fun instant() = time
-        override fun getZone(): ZoneId = ZoneOffset.UTC
-        override fun withZone(zone: ZoneId): Clock = this
+    private class TestClock(var time: Long = 1000L) {
+        fun session() = LocalConsentSession { time }
     }
     @Test fun requiresApprovalAndNeverCallsDeniedCollector() {
-        val session = LocalConsentSession()
+        val session = TestClock().session()
         var calls = 0
         assertNull(session.read(BATTERY_STATUS) { calls++; "unexpected" })
         assertEquals(0, calls)
@@ -26,32 +20,84 @@ class LocalConsentSessionTest {
         assertEquals(1, calls)
     }
     @Test fun stopsAndDoesNotCollectAgain() {
-        val session = LocalConsentSession()
+        val session = TestClock().session()
         session.approve(setOf(STORAGE_SUMMARY))
         session.stop()
         assertNull(session.read(STORAGE_SUMMARY) { error("must not collect") })
     }
     @Test fun expiresAtBoundary() {
         val clock = TestClock()
-        val session = LocalConsentSession(clock)
+        val session = clock.session()
         session.approve(setOf(DEVICE_INFO))
-        clock.time = clock.time.plusSeconds(59)
+        clock.time += 59_999L
         assertEquals("ok", session.read(DEVICE_INFO) { "ok" })
-        clock.time = clock.time.plusSeconds(1)
+        clock.time += 1L
         assertNull(session.read(DEVICE_INFO) { error("must not collect") })
     }
     @Test fun approvalReplacesNotExpandsGrant() {
-        val session = LocalConsentSession()
+        val session = TestClock().session()
         session.approve(setOf(BATTERY_STATUS))
         session.approve(setOf(DEVICE_INFO))
         assertNull(session.read(BATTERY_STATUS) { error("must not collect") })
         assertEquals("ok", session.read(DEVICE_INFO) { "ok" })
     }
     @Test fun emptyApprovalClearsPreviousGrant() {
-        val session = LocalConsentSession()
+        val session = TestClock().session()
         session.approve(setOf(BATTERY_STATUS))
         try { session.approve(emptySet()); fail("empty approval accepted") }
         catch (_: IllegalArgumentException) {}
         assertNull(session.read(BATTERY_STATUS) { error("must not collect") })
+    }
+    @Test fun clockRegressionRevokesRatherThanExtendingConsent() {
+        val clock = TestClock()
+        val session = clock.session()
+        assertTrue(session.approve(setOf(DEVICE_INFO)))
+        clock.time += 1000L
+        assertEquals("ok", session.read(DEVICE_INFO) { "ok" })
+        clock.time--
+        assertNull(session.read(DEVICE_INFO) { error("must not collect") })
+        clock.time += 2000L
+        assertEquals(0L, session.remainingMillis())
+    }
+    @Test fun expiredGrantCannotRevive() {
+        val clock = TestClock()
+        val session = clock.session()
+        session.approve(setOf(DEVICE_INFO))
+        clock.time += 60_000L
+        assertEquals(0L, session.remainingMillis())
+        clock.time -= 59_000L
+        assertNull(session.read(DEVICE_INFO) { error("must not collect") })
+    }
+    @Test fun invalidInitialClockFailsClosed() {
+        val session = TestClock(-1L).session()
+        assertFalse(session.approve(setOf(DEVICE_INFO)))
+        assertNull(session.read(DEVICE_INFO) { error("must not collect") })
+    }
+    @Test fun expiredDuringCollectionDiscardsResult() {
+        val clock = TestClock()
+        val session = clock.session()
+        session.approve(setOf(DEVICE_INFO))
+        clock.time += 59_999L
+        assertNull(session.read(DEVICE_INFO) { clock.time++; "late" })
+    }
+    @Test fun stopDuringCollectionDiscardsResult() {
+        val session = TestClock().session()
+        session.approve(setOf(DEVICE_INFO))
+        assertNull(session.read(DEVICE_INFO) { session.stop(); "stale" })
+    }
+    @Test fun reapprovalDuringCollectionDiscardsOldResult() {
+        val session = TestClock().session()
+        session.approve(setOf(DEVICE_INFO))
+        assertNull(session.read(DEVICE_INFO) { session.approve(setOf(DEVICE_INFO)); "old" })
+        assertEquals("new", session.read(DEVICE_INFO) { "new" })
+    }
+    @Test fun largeMonotonicClockDoesNotOverflow() {
+        val clock = TestClock(Long.MAX_VALUE - 1L)
+        val session = clock.session()
+        assertTrue(session.approve(setOf(DEVICE_INFO)))
+        clock.time = Long.MAX_VALUE
+        assertEquals(59_999L, session.remainingMillis())
+        clock.time = 0L
+        assertNull(session.read(DEVICE_INFO) { error("must not collect") })
     }
 }
