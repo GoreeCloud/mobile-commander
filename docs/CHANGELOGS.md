@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.8
+**Internal revision:** rev.9
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T15:10:52+00:00
+**Last edited:** 2026-12-15T15:23:35+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -28,3 +28,5 @@ Local file metadata inspection: explicit switch, system picker, transient select
 Added diagnostic countdown and localized plural formatting, progress indicator, and Android CancellationSignal for local metadata queries. Two new consent regression tests exercise boundary rounding and revocation. Initial plural lint warning corrected without suppression. Local verification: 27 core policy and 27 Android JVM cases (14 consent, 7 file-access, 6 guidance) passed; zero lint findings; debug APK assembly and v2 signature verification passed. SHA-256 9f97cedfc4a8ed224f87ea5b89914a523a63627c064bad101aac7724a7fe8d1d, 33421749 bytes. SDK 37.1 compatibility warning remains. No runtime/device qualification.
 
 Added strict Android report validation and seven disposable fixture tests, executed by the existing core CI job. Local fixture tests 7/7 and core 27/27 passed. SDK 37.0 trial rejected by four Compose 1.13.0 dependencies; SDK 37.1 restored. Newer AGP qualification is separate from this commit and not yet accepted.
+
+Added fresh-build verification entry point, test identity checks and output freshness checks. Full local run succeeded: 27 core policy, 27 Android JVM, 11 verifier fixture tests (65 total), all 52 actionable Gradle tasks executed, zero lint findings, debug APK v2 signature verified. APK 32986625 bytes, SHA-256 839cee2a6df2368f676a4b776892182f1c7088fd94a27217f63b503677344682. Gradle 9.4.1/AGP 9.2.0/SDK 37.1 retained. Newer AGP 9.3.2 trial assembled but lint dependency 32.3.2 unavailable offline; SDK 37.0 trial rejected by Compose metadata. No compatibility warning suppression, remote access or runtime qualification.

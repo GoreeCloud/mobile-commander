@@ -1,5 +1,6 @@
 """Check local Android debug-build reports; not a runtime or release attestation."""
 from pathlib import Path
+import argparse
 import hashlib
 import json
 import sys
@@ -12,10 +13,18 @@ REQUIRED = {
 }
 
 
-def verify(build: Path) -> dict:
+def require_fresh(path: Path, not_before_ns: int | None) -> None:
+    if not path.is_file():
+        raise ValueError(f"missing build output: {path.name}")
+    if not_before_ns is not None and path.stat().st_mtime_ns < not_before_ns:
+        raise ValueError(f"stale build output: {path.name}")
+
+
+def verify(build: Path, not_before_ns: int | None = None) -> dict:
     reports = build / "test-results/testDebugUnitTest"
     suites = {}
     for path in sorted(reports.glob("TEST-*.xml")):
+        require_fresh(path, not_before_ns)
         root = ET.parse(path).getroot()
         name = root.attrib["name"]
         if root.tag != "testsuite" or not name or name in suites:
@@ -24,6 +33,10 @@ def verify(build: Path) -> dict:
         cases = root.findall("testcase")
         if count < 1 or count != len(cases):
             raise ValueError(f"{name}: missing test cases")
+        identities = [(case.get("classname"), case.get("name")) for case in cases]
+        if (any(cls != name or not method or not method.strip()
+                for cls, method in identities) or len(set(identities)) != count):
+            raise ValueError(f"{name}: missing, foreign or duplicate test identities")
         if any(int(root.attrib[key]) != 0 for key in ("errors", "failures", "skipped")):
             raise ValueError(f"{name}: failed or skipped tests")
         if any(case.find(tag) is not None for case in cases
@@ -33,11 +46,14 @@ def verify(build: Path) -> dict:
     for name, minimum in REQUIRED.items():
         if suites.get(name, 0) < minimum:
             raise ValueError(f"{name}: regression suite missing or reduced")
-    lint = ET.parse(build / "reports/lint-results-debug.xml").getroot()
+    lint_path = build / "reports/lint-results-debug.xml"
+    require_fresh(lint_path, not_before_ns)
+    lint = ET.parse(lint_path).getroot()
     if lint.tag != "issues" or lint.findall(".//issue"):
         raise ValueError("lint findings or invalid lint report")
     apk = build / "outputs/apk/debug/app-debug.apk"
-    if not apk.is_file() or apk.stat().st_size == 0:
+    require_fresh(apk, not_before_ns)
+    if apk.stat().st_size == 0:
         raise ValueError("debug APK missing or empty")
     with apk.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -47,9 +63,13 @@ def verify(build: Path) -> dict:
 
 if __name__ == "__main__":
     try:
-        if len(sys.argv) != 1:
-            raise ValueError("run without arguments from the repository checkout")
-        print(json.dumps(verify(Path(__file__).resolve().parents[1] / "app/build"),
-                         sort_keys=True, indent=2))
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--not-before-ns", type=int,
+                            help="reject outputs older than the build start (epoch nanoseconds)")
+        args = parser.parse_args()
+        if args.not_before_ns is not None and args.not_before_ns <= 0:
+            raise ValueError("build start must be positive")
+        print(json.dumps(verify(Path(__file__).resolve().parents[1] / "app/build",
+                                args.not_before_ns), sort_keys=True, indent=2))
     except (OSError, KeyError, ValueError, ET.ParseError) as exc:
         sys.exit(f"Android report verification failed: {exc}")
