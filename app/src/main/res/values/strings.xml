@@ -32,4 +32,8 @@
     <string name="file_name">Name: %1$s</string>
     <string name="file_type">Type: %1$s</string>
     <string name="file_size">Size: %1$s</string>
+    <plurals name="session_remaining">
+        <item quantity="one">Local approval expires in %1$d second</item>
+        <item quantity="other">Local approval expires in %1$d seconds</item>
+    </plurals>
 </resources>

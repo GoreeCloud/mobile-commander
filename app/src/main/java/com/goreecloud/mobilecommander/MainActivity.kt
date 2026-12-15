@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.text.format.Formatter
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -22,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.goreecloud.mobilecommander.core.DiagnosticPolicy.Capability
@@ -36,6 +38,7 @@ class MainActivity : ComponentActivity() {
     private val session = LocalConsentSession(SystemClock::elapsedRealtime)
     private var result by mutableStateOf<Map<Capability, String>>(emptyMap())
     private var approved by mutableStateOf(false)
+    private var remainingSeconds by mutableIntStateOf(0)
     private var notice by mutableStateOf("No local diagnostic session.")
     private var generation by mutableIntStateOf(0)
     private val selected = mutableStateListOf<Capability>()
@@ -48,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private var fileBusy by mutableStateOf(false)
     private var fileUnavailable by mutableStateOf(false)
     private var fileJob: Job? = null
+    private var fileCancellation: CancellationSignal? = null
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (fileAccess.enabled && fileAccess.pickerPending) {
@@ -58,6 +62,8 @@ class MainActivity : ComponentActivity() {
 
     private fun clearFileInspection() {
         fileJob?.cancel()
+        fileCancellation?.cancel()
+        fileCancellation = null
         fileJob = null
         fileUri = null
         fileDetails = null
@@ -109,7 +115,8 @@ class MainActivity : ComponentActivity() {
                                 clear("Session expired. Results cleared.")
                                 break
                             }
-                            delay(remaining)
+                            remainingSeconds = ((remaining + 999L) / 1000L).toInt()
+                            delay(minOf(remaining, 1000L))
                         }
                     }
                     val fileScope = rememberCoroutineScope()
@@ -152,6 +159,7 @@ class MainActivity : ComponentActivity() {
                                 Button(onClick = {
                                     if (selected.isNotEmpty()) {
                                         if (session.approve(selected.toSet())) {
+                                            remainingSeconds = session.remainingSeconds()
                                             approved = true
                                             generation++
                                             notice = "Local access approved. Tap Read selected."
@@ -163,6 +171,10 @@ class MainActivity : ComponentActivity() {
                                     Text("Approve local inspection")
                                 }
                             } else {
+                                Text(pluralStringResource(R.plurals.session_remaining, remainingSeconds, remainingSeconds),
+                                    style = MaterialTheme.typography.titleMedium)
+                                LinearProgressIndicator(progress = { remainingSeconds / 60f },
+                                    modifier = Modifier.fillMaxWidth())
                                 Button(onClick = {
                                     val next = linkedMapOf<Capability, String>()
                                     selected.forEach { cap ->
@@ -219,12 +231,16 @@ class MainActivity : ComponentActivity() {
                                         fileBusy = true
                                         fileDetails = null
                                         fileUnavailable = false
+                                        val cancellation = CancellationSignal()
+                                        fileCancellation = cancellation
                                         fileJob = fileScope.launch {
-                                            val details = withContext(Dispatchers.IO) { fileInspector.inspect(uri) }
+                                            val details = withContext(Dispatchers.IO) { fileInspector.inspect(uri, cancellation) }
                                             if (fileAccess.canPublish(token)) {
                                                 fileDetails = details
                                                 fileUnavailable = details == null
                                                 fileBusy = false
+                                                fileCancellation = null
+                                                fileJob = null
                                             }
                                         }
                                     }, enabled = !fileBusy, modifier = Modifier.fillMaxWidth()) {
@@ -267,6 +283,7 @@ class MainActivity : ComponentActivity() {
     private fun clear(message: String) {
         session.stop()
         approved = false
+        remainingSeconds = 0
         result = emptyMap()
         selected.clear()
         notice = message

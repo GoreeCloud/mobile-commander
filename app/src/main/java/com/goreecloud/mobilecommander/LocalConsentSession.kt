@@ -40,6 +40,11 @@ internal class LocalConsentSession(private val elapsedRealtimeMillis: () -> Long
 
     fun remainingMillis(): Long = elapsed()?.let { DURATION_MILLIS - it } ?: 0L
 
+    fun remainingSeconds(): Int {
+        val remaining = remainingMillis()
+        return ((remaining + 999L) / 1000L).toInt()
+    }
+
     fun check(capability: Capability): Decision {
         val active = grant ?: return Decision.LOCAL_ACCESS_DISABLED
         val age = elapsed() ?: return Decision.EXPIRED

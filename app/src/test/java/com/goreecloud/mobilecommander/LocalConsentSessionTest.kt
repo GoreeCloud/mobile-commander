@@ -100,4 +100,35 @@ class LocalConsentSessionTest {
         clock.time = 0L
         assertNull(session.read(DEVICE_INFO) { error("must not collect") })
     }
+    @Test fun countdownRoundsUpAndNeverExtendsGrant() {
+        var now = 1000L
+        val session = LocalConsentSession { now }
+        assertEquals(0, session.remainingSeconds())
+        assertTrue(session.approve(setOf(DEVICE_INFO)))
+        assertEquals(60, session.remainingSeconds())
+        now += 999L
+        assertEquals(60, session.remainingSeconds())
+        now += 1L
+        assertEquals(59, session.remainingSeconds())
+        now += 58_999L
+        assertEquals(1, session.remainingSeconds())
+        now += 1L
+        assertEquals(0, session.remainingSeconds())
+        assertNull(session.read(DEVICE_INFO) { error("expired") })
+    }
+
+    @Test fun countdownClearsOnClockRegressionAndManualStop() {
+        var now = 1000L
+        val session = LocalConsentSession { now }
+        session.approve(setOf(DEVICE_INFO))
+        now += 2000L
+        assertEquals(58, session.remainingSeconds())
+        now -= 1L
+        assertEquals(0, session.remainingSeconds())
+        now += 1000L
+        assertEquals(0, session.remainingSeconds())
+        session.approve(setOf(DEVICE_INFO))
+        session.stop()
+        assertEquals(0, session.remainingSeconds())
+    }
 }
