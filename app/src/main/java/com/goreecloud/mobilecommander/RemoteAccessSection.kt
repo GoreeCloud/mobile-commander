@@ -74,7 +74,7 @@ private fun Pairing(done: () -> Unit) {
         val hub = RemoteHub.parse(text)
         when {
             hub == null -> problem = R.string.remote_code_wrong
-            RemoteAccess.pair(context, hub) -> done()
+            context.remote.pair(hub) -> done()
             else -> problem = R.string.remote_key_failed
         }
     }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.remote_pair)) }
@@ -83,16 +83,16 @@ private fun Pairing(done: () -> Unit) {
 @Composable
 private fun Paired(hub: RemoteHub, choices: RemoteChoices, unpaired: () -> Unit) {
     val context = LocalContext.current
-    val phase = RemoteAccess.phase
+    val phase = context.remote.phase
     val on = phase != RemoteAccess.Phase.OFF
     var allowed by remember { mutableStateOf(choices.allowed) }
     var unlimited by remember { mutableStateOf(choices.unlimited) }
     var hidden by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
-    val code = remember(hub) { RemoteAccess.code() }
+    val code = remember(hub) { context.remote.code() }
     val turnOn = {
         hidden = !RemoteAccessService.canNotify(context)
-        if (!hidden) RemoteAccess.start(context)
+        if (!hidden) context.remote.start()
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { turnOn() }
 
@@ -129,15 +129,15 @@ private fun Paired(hub: RemoteHub, choices: RemoteChoices, unpaired: () -> Unit)
             }
         }
     }
-    val status = ending(RemoteAccess.end)?.takeUnless { on } ?: remoteStatus(phase)
+    val status = ending(context.remote.end)?.takeUnless { on } ?: remoteStatus(phase)
     Text(stringResource(status), style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-    RemoteAccess.lastRead?.let {
+    context.remote.lastRead?.let {
         Text(stringResource(R.string.remote_last_read, stringResource(remoteLabel(it.capability)),
             DateFormat.getTimeFormat(context).format(Date(it.atMillis))), style = MaterialTheme.typography.bodyMedium)
     }
     if (on) {
-        Button(onClick = { RemoteAccess.stop() }, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { context.remote.stop() }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.remote_turn_off))
         }
         return
@@ -159,7 +159,7 @@ private fun Paired(hub: RemoteHub, choices: RemoteChoices, unpaired: () -> Unit)
     }
     if (confirming) {
         Text(stringResource(R.string.remote_unpair_detail), style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(onClick = { RemoteAccess.unpair(context); unpaired() }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { context.remote.unpair(); unpaired() }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.remote_unpair_confirm))
         }
         TextButton(onClick = { confirming = false }, modifier = Modifier.fillMaxWidth()) {

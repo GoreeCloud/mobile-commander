@@ -1,6 +1,6 @@
 package com.goreecloud.mobilecommander
 
-import android.app.NotificationManager
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -38,7 +38,7 @@ internal class RemoteChoices(context: Context) {
  * Remote access as the owner sees it: off until turned on in the app, always shown as a
  * notification while on, and over at once when stopped. Used on the main thread only.
  */
-internal object RemoteAccess {
+internal class RemoteAccess(private val app: Context) {
     enum class Phase { OFF, CALLING, CONNECTED, NOT_APPROVED, UNREACHABLE }
     enum class End { NONE, OWNER, TIME_UP, WRONG_HUB, FAILED, REFUSED }
     class LastRead(val capability: Capability, val atMillis: Long)
@@ -57,11 +57,10 @@ internal object RemoteAccess {
     var lastRead by mutableStateOf<LastRead?>(null)
         internal set
     var keys: RemoteKeys = AndroidRemoteKeys()
-        private set
+        internal set
     internal var runtime: Runtime? = null
     internal var pending: AgentLifecycle.Attempt? = null
         private set
-    private var app: Context? = null
 
     private val platform = object : AgentPlatformPort {
         override fun observeRuntime(): RuntimeObservation = runtime?.let {
@@ -69,21 +68,20 @@ internal object RemoteAccess {
         } ?: if (pending == null) RuntimeObservation.Absent else RuntimeObservation.Unknown
 
         override fun observeAdmission(): AgentPlatformPort.AdmissionEvidence {
-            val context = checkNotNull(app)
             fun fact(value: Boolean) = if (value) Fact.YES else Fact.NO
-            return AgentPlatformPort.AdmissionEvidence(AndroidAgentReadiness(context).read(), mapOf(
+            return AgentPlatformPort.AdmissionEvidence(AndroidAgentReadiness(app).read(), mapOf(
                 Requirement.OWNER_INITIATED to Fact.YES, // start() is called only by the switch in the app
                 Requirement.SERVICE_TYPE_QUALIFIED to Fact.YES, // declared in the manifest
-                Requirement.NOTIFICATION_PATH_QUALIFIED to fact(RemoteAccessService.canNotify(context)),
+                Requirement.NOTIFICATION_PATH_QUALIFIED to fact(RemoteAccessService.canNotify(app)),
                 Requirement.LOCAL_STOP_VERIFIED to Fact.YES, // the app and the notification both stop it
-                Requirement.TRUSTED_PEER_ENROLLED to fact(RemoteChoices(context).hub != null && keys.publicKey() != null),
+                Requirement.TRUSTED_PEER_ENROLLED to fact(RemoteChoices(app).hub != null && keys.publicKey() != null),
                 // Only what is known before the first call: something to connect with.
-                Requirement.TRANSPORT_QUALIFIED to fact(RemoteChoices(context).allowed.isNotEmpty())))
+                Requirement.TRANSPORT_QUALIFIED to fact(RemoteChoices(app).allowed.isNotEmpty())))
         }
 
         override fun dispatchStart(attempt: AgentLifecycle.Attempt) {
             pending = attempt
-            checkNotNull(app).startForegroundService(Intent(app, RemoteAccessService::class.java))
+            app.startForegroundService(Intent(app, RemoteAccessService::class.java))
         }
 
         override fun quiesceOwnedRuntime() {
@@ -92,29 +90,19 @@ internal object RemoteAccess {
             val starting = pending != null && runtime == null
             pending = null
             runtime?.finish()
-            if (!starting) app?.let { it.stopService(Intent(it, RemoteAccessService::class.java)) }
+            if (!starting) app.stopService(Intent(app, RemoteAccessService::class.java))
         }
     }
 
     // Time spent asleep is not counted here: nothing can run or answer while the phone sleeps.
     // The owner's time limit does count it, see RemoteGrant.
-    private var boundary = newBoundary()
-    private fun newBoundary() = lazy { AgentServiceBoundary(SystemClock::uptimeMillis, platform) }
+    private val boundary = AgentServiceBoundary(SystemClock::uptimeMillis, platform)
 
-    /** For tests: a new process, with different key storage. */
-    internal fun startOver(keys: RemoteKeys) {
-        this.keys = keys
-        runtime = null
-        pending = null
-        boundary = newBoundary()
-    }
-
-    fun start(context: Context): Boolean {
-        app = context.applicationContext
+    fun start(): Boolean {
         end = End.NONE
         lastRead = null
-        boundary.value.poll()
-        val started = boundary.value.ownerStart() == AgentServiceBoundary.StartResult.DISPATCH_REQUESTED
+        boundary.poll()
+        val started = boundary.ownerStart() == AgentServiceBoundary.StartResult.DISPATCH_REQUESTED
         phase = if (started) Phase.CALLING else Phase.OFF
         if (!started) end = End.REFUSED
         return started
@@ -123,15 +111,15 @@ internal object RemoteAccess {
     fun stop(why: End = End.OWNER) {
         if (runtime == null && pending == null) return
         end = why
-        boundary.value.ownerStop()
-        boundary.value.poll()
+        boundary.ownerStop()
+        boundary.poll()
         phase = Phase.OFF
     }
 
     /** Called by the service. False means it must not keep running. */
     fun stillWanted(): Boolean {
-        boundary.value.poll()
-        if (boundary.value.currentStatus().currentLifecycleLease) return true
+        boundary.poll()
+        if (boundary.currentStatus().currentLifecycleLease) return true
         if (end == End.NONE) end = End.FAILED
         phase = Phase.OFF
         return false
@@ -139,23 +127,28 @@ internal object RemoteAccess {
 
     internal fun took(service: Runtime) { runtime = service; pending = null }
 
-    fun pair(context: Context, hub: RemoteHub): Boolean = try {
+    fun pair(hub: RemoteHub): Boolean = try {
         stop()
         keys.create()
-        RemoteChoices(context).apply { forget(); this.hub = hub }
+        RemoteChoices(app).apply { forget(); this.hub = hub }
         end = End.NONE
         true
     } catch (_: Exception) { false } // Android's key storage reports faults with many exception types
 
-    fun unpair(context: Context) {
+    fun unpair() {
         stop()
-        RemoteChoices(context).forget()
+        RemoteChoices(app).forget()
         try { keys.delete() } catch (_: Exception) { } // without the saved hub the key has no use
         end = End.NONE
         lastRead = null
     }
 
     fun code(): String? = try { keys.publicKey()?.let(::checkCode) } catch (_: Exception) { null }
-
-    internal fun notifications(context: Context) = context.getSystemService(NotificationManager::class.java)
 }
+
+/** Keeps the one remote access state for as long as this app's process lives. */
+internal class CommanderApp : Application() {
+    val remote by lazy { RemoteAccess(this) }
+}
+
+internal val Context.remote get() = (applicationContext as CommanderApp).remote

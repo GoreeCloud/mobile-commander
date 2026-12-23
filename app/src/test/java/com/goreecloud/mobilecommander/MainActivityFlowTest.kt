@@ -45,10 +45,10 @@ class MainActivityFlowTest {
 
     private val keys = FakeKeys()
 
-    @Before fun fakeKeys() { RemoteAccess.startOver(keys) }
+    @Before fun fakeKeys() { context.remote.keys = keys }
 
     @After fun close() {
-        RemoteAccess.unpair(context)
+        context.remote.unpair()
         scenario?.close()
     }
 

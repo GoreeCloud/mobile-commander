@@ -146,8 +146,8 @@ class MainActivity : ComponentActivity() {
                                 exit = { replayStep = null })
                         } else {
                             Text("PREVIEW", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            val remote = RemoteAccess.phase != RemoteAccess.Phase.OFF
-                            Text(stringResource(if (remote) R.string.remote_top_on else R.string.remote_top_off),
+                            val remoteOn = this@MainActivity.remote.phase != RemoteAccess.Phase.OFF
+                            Text(stringResource(if (remoteOn) R.string.remote_top_on else R.string.remote_top_off),
                                 style = MaterialTheme.typography.bodyLarge)
                             if (approved || fileAccess.enabled) {
                                 OutlinedButton(onClick = {

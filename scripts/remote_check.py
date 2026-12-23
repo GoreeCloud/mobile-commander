@@ -64,7 +64,10 @@ def check(ui, program):
         hub.start()
         ui.require(not service_running(ui), "remote access is off before pairing")
         ui.tap("Pairing code")
-        ui.adb("shell", "input", "text", "'" + hub.run("code")[1] + "'")
+        pairing = hub.run("code")[1]
+        for at in range(0, len(pairing), 40):  # Android drops keys when a long text comes at once
+            ui.adb("shell", "input", "text", "'" + pairing[at:at + 40] + "'")
+            time.sleep(0.5)
         ui.hide_keyboard()
         ui.tap("Pair with this hub")
         ui.find("This phone's check code")
