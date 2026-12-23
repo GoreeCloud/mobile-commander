@@ -219,8 +219,13 @@ def run():
     adb("shell", "settings", "put", "system", "font_scale", "1.0")
 
     key("KEYCODE_HOME")
-    adb("shell", "input", "swipe", str(WIDTH // 2), str(int(HEIGHT * 0.85)), str(WIDTH // 2), str(int(HEIGHT * 0.2)), "300")
-    time.sleep(3)
+    for _ in range(5):
+        adb("shell", "input", "swipe", str(WIDTH // 2), str(int(HEIGHT * 0.62)), str(WIDTH // 2), str(int(HEIGHT * 0.12)), "200")
+        time.sleep(3)
+        in_drawer = match(nodes(), "Mobile Commander")
+        if in_drawer:
+            break
+    require(in_drawer, "the app drawer lists the app")
     (OUT / "launcher.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
     log = adb("logcat", "-d", "-b", "crash")
     require(PKG not in log, "no crash")
