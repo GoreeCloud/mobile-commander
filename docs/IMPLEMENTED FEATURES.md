@@ -1,8 +1,8 @@
 # Implemented features
 
-**Internal revision:** rev.15
+**Internal revision:** rev.16
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T18:50:06+00:00
+**Last edited:** 2026-12-23T19:54:59+00:00
 **Status:** Development candidate; no release
 
 Development candidate: pure local diagnostic policy for three enumerated read-only capabilities; immutable grant scope, explicit device/principal binding, half-open expiry interval, revocation and local stop. Local deterministic JVM tests cover positive and denial cases. The pure core itself performs no diagnostic collection, network, authentication, grant storage, replay defense or live integration. No release or physical-device evidence. Maintain exact revision, platform, test and deployment evidence when available. Stable Release Readiness: not assessable.
@@ -33,6 +33,7 @@ These tests simulate Android. The Android emulator workflow adds the real file p
 
 - **Official icon:** "Command, approved", with adaptive and themed versions. A test checks that the package uses it.
 - **Background limits:** five Android readings under the same short approval, tested on simulated Android 11, 16 and 17. Real phones can differ by manufacturer.
-- **Agent rules:** tested logic only. No service, connection or pairing exists.
+- **Agent rules:** start, health and stop rules, used by remote access.
 
 - **Screenshot choices:** block, allow until leaving, or always allow, plus the recent apps picture on Android 13 or later. Blocked by default. A stored choice that cannot be read counts as blocked, and a temporary one is never stored.
+- **Read-only remote access:** pairing with a private hub, per-detail choices, a visible notification with a stop button, a one-hour limit, and Mesh tools. The app now asks for Internet, foreground service and notification permissions. Emulators use a real hub; see [Remote access](REMOTE%20ACCESS.md).

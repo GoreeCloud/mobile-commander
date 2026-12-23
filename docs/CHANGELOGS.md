@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.18
+**Internal revision:** rev.19
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T18:50:06+00:00
+**Last edited:** 2026-12-23T19:54:59+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -85,3 +85,10 @@ Rollback: revert the pull request. No stored data changed.
 
 - Replaced the single screenshot switch with three choices: block, allow until leaving, and always allow. Added a separate switch for the picture in recent apps on Android 13 or later. This follows the founder's decision that people choose in settings how screenshots are controlled.
 - Someone who had turned on the dev.4 switch keeps **Always allow**. The recent apps picture is now hidden until they choose to show it.
+
+## 2026-12-23: 0.1.0-dev.6, not released
+
+- Added read-only remote access: the owner pairs a hub on their private network, chooses what it may read, and turns access on and off. It is off by default, always shows a notification, and ends after an hour unless the owner chooses otherwise.
+- Added the hub (`hub/`) with a command line and two read-only tools for GoreeCloud Mesh.
+- New permissions: Internet, foreground service (special use) and notifications.
+- Setup, file and report texts no longer say the app has no network access.

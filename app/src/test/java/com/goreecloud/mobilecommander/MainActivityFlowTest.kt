@@ -1,6 +1,9 @@
 package com.goreecloud.mobilecommander
 
 import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,16 +18,22 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 /** Runs the real activity on simulated Android versions. This is not emulator or device evidence. */
 @RunWith(RobolectricTestRunner::class)
@@ -34,7 +43,149 @@ class MainActivityFlowTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private var scenario: ActivityScenario<MainActivity>? = null
 
-    @After fun close() { scenario?.close() }
+    private val keys = FakeKeys()
+
+    @Before fun fakeKeys() { context.remote.keys = keys }
+
+    @After fun close() {
+        context.remote.unpair()
+        scenario?.close()
+    }
+
+    /** Android's key storage does not exist here. The real one is checked on emulators and a phone. */
+    private class FakeKeys : RemoteKeys {
+        var public: ByteArray? = null
+        val questions = LinkedBlockingQueue<HubConnection.Question>()
+        val answers = LinkedBlockingQueue<String>()
+        @Volatile var connections = 0
+        override fun create() = "phone".toByteArray().also { public = it }
+        override fun publicKey() = public
+        override fun delete() { public = null }
+        override fun connect(hub: RemoteHub): HubConnection {
+            connections++
+            return object : HubConnection {
+                override fun hello() = Unit
+                override fun next() = questions.poll(50, TimeUnit.MILLISECONDS)
+                override fun answer(id: String, status: String, text: String) { answers += "$id $status $text" }
+                override fun close() = Unit
+            }
+        }
+    }
+
+    private fun pair() {
+        compose.onNodeWithText("Pairing code").performScrollTo().performTextInput(RemoteAgentTest.CODE)
+        press("Pair with this hub")
+        shown(RemoteAgentTest.EXPECTED)
+    }
+
+    private fun startedService(): ServiceController<RemoteAccessService> {
+        val intent = checkNotNull(shadowOf(context as Application).nextStartedService)
+        assertEquals(RemoteAccessService::class.java.name, intent.component?.className)
+        return Robolectric.buildService(RemoteAccessService::class.java, intent).create().startCommand(0, 1)
+    }
+
+    private fun turnOn(): ServiceController<RemoteAccessService> {
+        shadowOf(context as Application).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        pair()
+        press("Allow: Battery")
+        press("Turn on remote access")
+        return startedService()
+    }
+
+    @Test fun remoteAccessNeedsPairingAndAChoiceAndStaysOff() {
+        launch(setupDone = true)
+        shown("Remote access is off. Nothing leaves this app.")
+        absent("Turn on remote access")
+        compose.onNodeWithText("Pairing code").performScrollTo().performTextInput("hello")
+        press("Pair with this hub")
+        shown("This is not a valid pairing code. Copy the whole code from your hub.")
+        compose.onNodeWithText("Pairing code").performTextClearance()
+        pair()
+        compose.onNodeWithText("Turn on remote access").performScrollTo().assertIsNotEnabled()
+        assertNull(shadowOf(context as Application).nextStartedService)
+        assertEquals(0, keys.connections)
+    }
+
+    @Test fun remoteAccessIsVisibleAnswersAndStopsFromTheNotification() {
+        launch(setupDone = true)
+        val service = turnOn()
+        shown("Remote access is on. Your hub can read what you allowed below.")
+        val notification = shadowOf(service.get()).lastForegroundNotification
+        assertEquals("Remote access is on", notification.extras.getString(Notification.EXTRA_TITLE))
+        assertNotEquals(0, notification.flags and Notification.FLAG_ONGOING_EVENT)
+        keys.questions += HubConnection.Question("1", "battery")
+        keys.questions += HubConnection.Question("2", "storage")
+        assertTrue(keys.answers.poll(5, TimeUnit.SECONDS)!!.startsWith("1 ok "))
+        assertEquals("2 denied ", keys.answers.poll(5, TimeUnit.SECONDS))
+        val stop = shadowOf(notification.actions.single().actionIntent).savedIntent
+        service.withIntent(stop).startCommand(0, 2)
+        assertTrue(shadowOf(service.get()).isStoppedBySelf)
+        shown("Remote access is off. Nothing leaves this app.")
+        keys.questions += HubConnection.Question("3", "battery")
+        assertNull(keys.answers.poll(300, TimeUnit.MILLISECONDS))
+        service.destroy()
+    }
+
+    @Test fun remoteAccessEndsByItselfAfterAnHour() {
+        launch(setupDone = true)
+        val service = turnOn()
+        // Sleeping counts toward the owner's hour but must not end access as if the service had died.
+        ShadowSystemClock.simulateDeepSleep(Duration.ofMillis(RemoteAccessService.LIMIT_MILLIS - 1_000))
+        ShadowLooper.idleMainLooper()
+        shown("Turn off remote access")
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(10))
+        ShadowLooper.idleMainLooper()
+        shown("Remote access turned itself off after one hour.")
+        assertTrue(shadowOf(service.get()).isStoppedBySelf)
+        service.destroy()
+    }
+
+    @Test fun remoteAccessRefusesToRunWithoutItsNotification() {
+        launch(setupDone = true)
+        pair()
+        press("Allow: Battery")
+        shadowOf(context as Application).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        press("Turn on remote access")
+        shown("Open notification settings")
+        assertNull(shadowOf(context as Application).nextStartedService)
+    }
+
+    @Test fun remoteAccessStoppedBeforeItBeginsNeverConnects() {
+        launch(setupDone = true)
+        shadowOf(context as Application).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        pair()
+        press("Allow: Battery")
+        press("Turn on remote access")
+        press("Turn off remote access")
+        val service = startedService()
+        assertTrue(shadowOf(service.get()).isStoppedBySelf)
+        assertEquals(0, keys.connections)
+        service.destroy()
+    }
+
+    @Test fun unpairingDeletesTheKeyAndChoices() {
+        launch(setupDone = true)
+        pair()
+        press("Allow: Battery")
+        press("Unpair this hub")
+        press("Keep it")
+        assertNotNull(keys.public)
+        press("Unpair this hub")
+        press("Unpair and delete the key")
+        shown("Pair with this hub")
+        assertNull(keys.public)
+        assertTrue(RemoteChoices(context).allowed.isEmpty())
+    }
+
+    @Test fun damagedRemoteChoicesAllowNothing() {
+        context.getSharedPreferences("remote_access_v1", Context.MODE_PRIVATE).edit()
+            .putInt("hub", 3).putString("allowed", "BATTERY_STATUS").putString("unlimited", "true").commit()
+        val choices = RemoteChoices(context)
+        assertNull(choices.hub)
+        assertTrue(choices.allowed.isEmpty())
+        assertFalse(choices.unlimited)
+    }
 
     private fun launch(setupDone: Boolean): ActivityScenario<MainActivity> {
         if (setupDone) context.getSharedPreferences("local_guidance_v1", Context.MODE_PRIVATE)
@@ -291,16 +442,19 @@ class MainActivityFlowTest {
         return secure
     }
 
-    @Test fun windowIsSecureAndManifestStaysLocal() {
+    @Test fun windowIsSecureAndTheManifestAsksForNothingElse() {
         launch(setupDone = true).onActivity {
             assertNotEquals(0, it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
         }
         val info = context.packageManager.getPackageInfo(context.packageName,
             PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS)
-        val requested = info.requestedPermissions.orEmpty().toSet()
-        assertFalse(Manifest.permission.INTERNET in requested)
-        assertTrue("unexpected permissions: $requested", requested.all { it.startsWith(context.packageName) })
-        assertTrue(info.services.isNullOrEmpty())
+        val requested = info.requestedPermissions.orEmpty()
+            .filterNot { it.startsWith(context.packageName) }.toSet()
+        assertEquals(setOf(Manifest.permission.INTERNET, Manifest.permission.FOREGROUND_SERVICE,
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE", "android.permission.POST_NOTIFICATIONS"), requested)
+        val service = info.services!!.single()
+        assertEquals(RemoteAccessService::class.java.name, service.name)
+        assertFalse(service.exported)
         assertTrue(info.receivers.isNullOrEmpty())
     }
 
@@ -337,6 +491,8 @@ class MainActivityFlowTest {
     }
 
     private fun openEverything() {
+        pair()
+        press("Unpair this hub")
         press("Allow local file inspection")
         press("Report a problem")
         press("Battery level and charging")

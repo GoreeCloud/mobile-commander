@@ -145,8 +145,9 @@ class MainActivity : ComponentActivity() {
                             SetupGuide(guideStep, replayStep != null, ::advanceGuide, ::backGuide,
                                 exit = { replayStep = null })
                         } else {
-                            Text("LOCAL PREVIEW", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            Text("Remote access is not available in this build. Nothing leaves this app.",
+                            Text("PREVIEW", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            val remoteOn = this@MainActivity.remote.phase != RemoteAccess.Phase.OFF
+                            Text(stringResource(if (remoteOn) R.string.remote_top_on else R.string.remote_top_off),
                                 style = MaterialTheme.typography.bodyLarge)
                             if (approved || fileAccess.enabled) {
                                 OutlinedButton(onClick = {
@@ -276,6 +277,8 @@ class MainActivity : ComponentActivity() {
                                         details.size?.let { Formatter.formatFileSize(this@MainActivity, it) } ?: unknown))
                                 }
                             }
+                            HorizontalDivider()
+                            RemoteAccessSection()
                             HorizontalDivider()
                             ScreenPrivacySection(screenPrivacy)
                             HorizontalDivider()

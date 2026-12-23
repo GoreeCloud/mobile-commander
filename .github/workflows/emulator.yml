@@ -1,7 +1,7 @@
 name: Android emulator
 on:
   pull_request:
-    paths: ["app/**", "core/**", "scripts/emulator_check.py", ".github/workflows/emulator.yml", "*.gradle.kts", "gradle.properties"]
+    paths: ["app/**", "core/**", "hub/**", "scripts/emulator_check.py", "scripts/remote_check.py", ".github/workflows/emulator.yml", "*.gradle.kts", "gradle.properties"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,6 +38,8 @@ jobs:
           if ! [[ -r /dev/kvm && -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -u):rw" /dev/kvm; fi
       - name: Build the app
         run: gradle --no-daemon :app:assembleDebug
+      - name: Build the hub
+        run: go build -C hub -trimpath -o "$RUNNER_TEMP/mc-hub" .
       - name: Use the app on the emulator
         run: |
           set -euo pipefail
