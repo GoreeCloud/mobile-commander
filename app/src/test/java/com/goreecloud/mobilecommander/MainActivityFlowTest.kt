@@ -180,7 +180,7 @@ class MainActivityFlowTest {
     }
 
     @Test fun packageUsesTheApprovedAdaptiveIcon() {
-        val icon = context.packageManager.getApplicationIcon(context.packageName) as AdaptiveIconDrawable
+        val icon = context.getDrawable(context.applicationInfo.icon) as AdaptiveIconDrawable
         assertEquals(0xFF0E4A54.toInt(), (icon.background as ColorDrawable).color)
         assertNotNull(icon.foreground)
         if (android.os.Build.VERSION.SDK_INT >= 33) assertNotNull(icon.monochrome)
