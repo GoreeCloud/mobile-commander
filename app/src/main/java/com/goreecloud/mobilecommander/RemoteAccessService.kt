@@ -143,7 +143,7 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
             getString(remoteLabel(it.capability)), DateFormat.getTimeFormat(this).format(Date(it.atMillis))) }
             ?: getString(remoteStatus(remote.phase))
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.commander_launcher_monochrome)
+            .setSmallIcon(R.drawable.commander_notification)
             .setContentTitle(getString(R.string.remote_on))
             .setContentText(text)
             .setContentIntent(open)
