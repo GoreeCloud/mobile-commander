@@ -1,0 +1,53 @@
+# Changelogs
+
+**Internal revision:** rev.12
+**Document edition:** 1.0.0
+**Last edited:** 2026-12-23T09:55:31+00:00
+**Status:** Development candidate; no release
+
+2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
+
+Development candidate: portable diagnostic policy contract and deterministic JVM tests, initial CI definition. No remote action or Android package.
+
+Local validation history: JDK 21 reported obsolete Java 8 target option warnings under -Werror; retain all substantive lint checks and use explicit -Xlint:all,-options for the intentional Java 8 compatibility target. This is a compiler option compatibility adjustment, not a suppressed code defect.
+
+Native build attempt: Gradle 9.9.1 / AGP 9.4.0 failed offline classpath resolution because Kotlin stdlib/reflect 2.4.21 was not cached. No SDK installation or dependency download. Try the GC UI source adapter documented Gradle 9.4.1 / AGP 9.2.0 combination instead.
+
+Android lint initially found MissingClass on a manifest removal marker (merger proves the dependency receiver was rejected; packaged manifest has no receiver), plus a backup-rule warning. Apply a narrowly scoped lint annotation to the merge-only tombstone and explicit cloud/device-transfer exclusions; retain all lint gates and verify the final APK manifest.
+
+Native development preview: local session UI and read-only collectors; pinned MIT GC UI theme/palettes reused with license. Gradle 9.4.1 / AGP 9.2.0 offline build, 5 local session tests and lint passed after manifest merge marker and backup exclusions corrected. Retained SDK compatibility warning; no device runtime or remote service.
+
+Consent hardening: replaced wall-clock approval timing with monotonic elapsed realtime, permanently clears invalid/expired grants, rechecks consent after collection and revokes on pause or focus loss. Secure window protection enabled. Added seven regression cases; 27 core cases and 12 consent tests passed, debug assembly and lint passed. SDK 37.1 compatibility warning and native dependency strip warning retained; no test or lint suppression. Debug APK verified, not installed. Rollback: reviewed revert on development branch.
+
+First-use guidance increment: added bounded setup progress, explicit completion, contextual tips, local preference continuity and guide replay. Initial compile warned about generated data-class copy visibility; use consistent private constructor/copy visibility to enforce the state model boundary. Strict lint review found a SharedPreferences UseKtx warning; use the existing Kotlin extension rather than suppressing lint. No manifest, network or dependency changes.
+
+Final local verification: 27 core cases and 18 Android JVM cases (6 guidance + 12 consent) passed with zero skipped/failed cases, zero lint findings and debug APK assembly succeeded. Debug APK v2 signature verified; SHA-256 1c548eeff9236b01471d07a8a873bc3fed63a1da19022bd3455610db391b1984, 33416381 bytes. No Android runtime test or release. AGP 9.2.0 SDK 37.1 compatibility warning remains; no suppression. Rollback by reviewed revert on the feature branch.
+
+Local file metadata inspection: explicit switch, system picker, transient selection, asynchronous metadata lookup and stale-result rejection. Added seven tests for default-off state, picker lifecycle, revocation, replacement and untrusted metadata labels. Local verification: 27 core policy and 25 Android JVM tests passed (7 file-access cases); assembleDebug and lintDebug passed, zero lint findings. Debug APK signature verified; SHA-256 5da2d6688f0710de610403f2f4a590db4466dfab54ba68fbfa6f2df0b29bb6cd, 33421465 bytes. No device/runtime qualification. SDK compatibility warning remains. No network, file-content transfer or remote command execution.
+
+Added diagnostic countdown and localized plural formatting, progress indicator, and Android CancellationSignal for local metadata queries. Two new consent regression tests exercise boundary rounding and revocation. Initial plural lint warning corrected without suppression. Local verification: 27 core policy and 27 Android JVM cases (14 consent, 7 file-access, 6 guidance) passed; zero lint findings; debug APK assembly and v2 signature verification passed. SHA-256 9f97cedfc4a8ed224f87ea5b89914a523a63627c064bad101aac7724a7fe8d1d, 33421749 bytes. SDK 37.1 compatibility warning remains. No runtime/device qualification.
+
+Added strict Android report validation and seven disposable fixture tests, executed by the existing core CI job. Local fixture tests 7/7 and core 27/27 passed. SDK 37.0 trial rejected by four Compose 1.13.0 dependencies; SDK 37.1 restored. Newer AGP qualification is separate from this commit and not yet accepted.
+
+Added fresh-build verification entry point, test identity checks and output freshness checks. Full local run succeeded: 27 core policy, 27 Android JVM, 11 verifier fixture tests (65 total), all 52 actionable Gradle tasks executed, zero lint findings, debug APK v2 signature verified. APK 32986625 bytes, SHA-256 839cee2a6df2368f676a4b776892182f1c7088fd94a27217f63b503677344682. Gradle 9.4.1/AGP 9.2.0/SDK 37.1 retained. Newer AGP 9.3.2 trial assembled but lint dependency 32.3.2 unavailable offline; SDK 37.0 trial rejected by Compose metadata. No compatibility warning suppression, remote access or runtime qualification.
+
+Expanded local device diagnostics with validated capacity, available memory and processors available to the application, bounded platform labels and stop-all-inspections control. Corrected storage wording to distinguish unavailable capacity from actual used capacity, since reserved storage can be included. Four capacity-validation regression tests added; the report verifier requires the new suite.
+
+Final local verification: 27 core policy, 31 Android JVM and 11 report-verifier fixtures passed (69 total), all 52 actionable tasks executed, zero lint findings, APK v2 signature verified. Debug APK 32990969 bytes; SHA-256 1f24d866dd848d8cf4305b08c9d0f7a3ff37b2fced2b90f74de3a78e6eba5de3. No runtime qualification. GC UI theme source drift observed against protected upstream 11b3904c1b1bb9c0cd6f4cc292e30a7d6b349c68; update remains a separate qualified change.
+
+## 2026-12-23: 0.1.0-dev.2, not released
+
+- Added a problem report to Support and guidance. The owner writes it, sees all of it, and shares it through Android's own menu. Versions are included only by choice. No permission was added.
+- The version shown in the app now comes from the installed package instead of fixed text.
+- Added 13 interface tests that run the real activity on simulated API 30, 36 and 37, and five report tests.
+- Added a hosted Android build. It builds online once, then repeats the strict offline gate in `scripts/test-android.sh`.
+- Extended the backup exclusions to device-protected storage, for both cloud backup and device transfer.
+
+- Updated Activity Compose, Compose UI and Compose Foundation from 1.13.0 to 1.13.1. The hosted build is the first to run Android's update check online, and it stopped the build until these were current. A later library update can stop it the same way; update the library instead of hiding the finding.
+- The hosted build uses Gradle's open-source cache, because the default one is proprietary.
+
+Issue found and fixed: the first touch-size check failed because it measured a control that had scrolled partly out of view. The app was correct. The check now uses a screen tall enough to show every control and also requires the full 48 dp touch area.
+
+Rollback: revert the pull request commits. No stored data changed.
+
+- Added the official icon, "Command, approved", which the founder chose on December 23. It has Android adaptive and themed versions, copied from GoreeCloud/brand-assets `products/mobile-commander`. The temporary icon is gone.
