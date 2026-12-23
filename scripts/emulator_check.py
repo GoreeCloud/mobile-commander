@@ -67,7 +67,7 @@ def find(text, prefix=False, required=True):
         for _ in range(30):
             items = nodes()
             hit = match(items, text, prefix)
-            if hit and HEIGHT * 0.08 < hit[2] < HEIGHT * 0.88:
+            if hit and HEIGHT * 0.06 < hit[2] < HEIGHT * 0.96:
                 return hit
             seen = [(n.get("text"), n.get("bounds")) for n in items]
             if seen == last:
