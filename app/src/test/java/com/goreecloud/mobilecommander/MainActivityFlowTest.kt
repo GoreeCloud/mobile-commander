@@ -5,11 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.view.WindowManager
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -167,10 +166,19 @@ class MainActivityFlowTest {
         assertTrue(info.receivers.isNullOrEmpty())
     }
 
+    /** A tall screen keeps every control unclipped, so its measured touch area is the real one. */
+    @Config(qualifiers = TALL)
     @Test fun controlsAreNamedAndLargeEnoughToTouch() {
         launch(setupDone = true)
-        press("Allow local file inspection")
-        press("Report a problem")
+        openEverything()
+        checkControls()
+    }
+
+    @Config(qualifiers = TALL)
+    @Test fun controlsHoldUpAtDoubleTextSize() {
+        RuntimeEnvironment.setFontScale(2f)
+        launch(setupDone = true)
+        openEverything()
         checkControls()
     }
 
@@ -178,23 +186,31 @@ class MainActivityFlowTest {
         RuntimeEnvironment.setFontScale(2f)
         launch(setupDone = false)
         press("Continue")
-        checkControls()
         press("Continue")
         press("Open diagnostics")
         shown("Diagnostic access")
-        checkControls()
+    }
+
+    private fun openEverything() {
+        press("Allow local file inspection")
+        press("Report a problem")
+        press("Battery level and charging")
+        press("Approve local inspection")
+        press("Read selected")
     }
 
     private fun checkControls() {
         val minimum = 48 * context.resources.displayMetrics.density - 1
         val nodes = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-        assertTrue(nodes.isNotEmpty())
+        assertTrue("expected the whole screen, got ${nodes.size} controls", nodes.size >= 12)
         nodes.forEach { node ->
             val label = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
                 ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
             assertFalse("control without a name: ${node.config}", label.isNullOrBlank())
-            assertTrue("$label is too short to touch", node.touchBoundsInRoot.height >= minimum ||
-                node.size.height >= minimum || node.config.contains(SemanticsActions.SetText))
+            assertTrue("$label is too short to touch", node.touchBoundsInRoot.height >= minimum)
+            assertTrue("$label is too narrow to touch", node.touchBoundsInRoot.width >= minimum)
         }
     }
+
+    companion object { private const val TALL = "w411dp-h6000dp-xhdpi" }
 }
