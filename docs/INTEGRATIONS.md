@@ -19,4 +19,4 @@ Uses existing GC UI Compose theme and Android cancellation API without additiona
 
 Problem reports use Android's share menu, so no GoreeCloud service receives them yet. Hosted builds use GitHub Actions. Robolectric 4.18.1 (MIT) and Compose UI test 1.13.1 (Apache-2.0) are test-only and are not in the app.
 
-Remote access adds a read-only Mesh service, `mc-hub mcp`, tested against the MCP version Mesh uses. It is not yet reviewed, pinned or running in Mesh. Identity is not deployed, so the hub keeps its own list of approved phones for now. The app and hub add no dependency.
+Remote access adds a read-only Mesh service, `mc-hub mcp`, which works with a local copy of the Mesh Gateway. It is not yet reviewed, pinned or running in the live one. Identity is not deployed, so the hub keeps its own list of approved phones for now. The app and hub add no dependency.

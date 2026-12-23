@@ -61,7 +61,8 @@ def type_code(ui, code):
 def turn_on(ui):
     ui.tap("Turn on remote access")
     for _ in range(3):
-        allow = ui.match(ui.nodes(), "Allow")
+        items = ui.nodes()
+        allow = ui.match(items, "Allow") or ui.match(items, "ALLOW")
         if not allow:
             break
         ui.adb("shell", "input", "tap", str(allow[1]), str(allow[2]))
@@ -102,6 +103,8 @@ def check(ui, program):
         ui.require(ok and "%" in text, "the Mesh tool reads the battery")
         ui.find("Last read: Battery at ", prefix=True)
         ui.passed("the app shows the last read")
+        ui.tap("Allow until I leave")  # screenshots, so these pictures can be checked
+        ui.capture("remote")
 
         ui.key("KEYCODE_HOME")
         ui.require(hub.run("read", "phone", "battery")[0], "it works while the app is in the background")
