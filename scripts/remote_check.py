@@ -43,6 +43,21 @@ class Hub:
         shutil.rmtree(self.folder)
 
 
+def type_code(ui, code):
+    """A person pastes this. Typed keys can get lost on a busy emulator, so check them and start over if needed."""
+    for size in (40, 20, 10):
+        ui.tap("Pairing code")
+        for at in range(0, len(code), size):
+            ui.adb("shell", "input", "text", "'" + code[at:at + size] + "'")
+            time.sleep(0.4)
+        time.sleep(2)
+        if any(n.get("text") == code for n in ui.nodes()):
+            return
+        ui.adb("shell", "am", "force-stop", ui.PKG)
+        ui.start()
+    raise AssertionError("the pairing code could not be typed")
+
+
 def turn_on(ui):
     ui.tap("Turn on remote access")
     for _ in range(3):
@@ -63,11 +78,7 @@ def check(ui, program):
         ui.adb("reverse", "tcp:8455", "tcp:8455")
         hub.start()
         ui.require(not service_running(ui), "remote access is off before pairing")
-        ui.tap("Pairing code")
-        pairing = hub.run("code")[1]
-        for at in range(0, len(pairing), 40):  # Android drops keys when a long text comes at once
-            ui.adb("shell", "input", "text", "'" + pairing[at:at + 40] + "'")
-            time.sleep(0.5)
+        type_code(ui, hub.run("code")[1])
         ui.hide_keyboard()
         ui.tap("Pair with this hub")
         ui.find("This phone's check code")
