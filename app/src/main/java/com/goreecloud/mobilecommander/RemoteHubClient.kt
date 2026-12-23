@@ -66,6 +66,8 @@ internal class RemoteHubClient(private val address: String, private val sockets:
     @Volatile private var current: HttpsURLConnection? = null
     @Volatile private var closed = false
 
+    override fun hello() { call("GET", "/v1/hello", null) }
+
     override fun next(): HubConnection.Question? = call("GET", "/v1/next", null)?.let {
         try { HubConnection.Question(it.getString("id"), it.getString("read")) }
         catch (e: JSONException) { throw IOException(e) }

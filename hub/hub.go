@@ -142,6 +142,8 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	l := h.link(p.Key)
 	h.touch(l)
 	switch r.Method + " " + r.URL.Path {
+	case "GET /v1/hello": // answers at once, so the phone can show that it is connected
+		w.WriteHeader(http.StatusNoContent)
 	case "GET /v1/next":
 		newer := h.turn(l)
 		timer := time.NewTimer(h.poll)

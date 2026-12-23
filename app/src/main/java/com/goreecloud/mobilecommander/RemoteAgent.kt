@@ -60,6 +60,8 @@ internal interface HubConnection {
     class Question(val id: String, val read: String)
     class NotApproved : IOException()
     class WrongHub : IOException()
+    /** Returns at once if the hub has approved this phone. */
+    fun hello()
     /** Waits for the next question. Null means there was none this time. */
     fun next(): Question?
     fun answer(id: String, status: String, text: String)
@@ -79,20 +81,28 @@ internal class RemoteAgent(
 
     fun run() {
         var wait = FIRST_WAIT
+        var connected = false
         while (grant.active()) {
             try {
+                if (!connected) {
+                    hub.hello()
+                    if (!grant.active()) break
+                    connected = true
+                    wait = FIRST_WAIT
+                    report(State.CONNECTED)
+                }
                 val question = hub.next()
                 if (!grant.active()) break
-                report(State.CONNECTED)
-                wait = FIRST_WAIT
                 if (question != null) serve(question) else pause(BETWEEN_CALLS)
             } catch (_: HubConnection.WrongHub) {
                 report(State.WRONG_HUB)
                 break
             } catch (_: HubConnection.NotApproved) {
+                connected = false
                 report(State.NOT_APPROVED)
                 pause(APPROVAL_WAIT)
             } catch (_: IOException) {
+                connected = false
                 if (!grant.active()) break
                 report(State.UNREACHABLE)
                 pause(wait)

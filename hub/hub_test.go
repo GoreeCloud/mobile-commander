@@ -149,6 +149,10 @@ func TestUnknownPhoneGetsNothingUntilApproved(t *testing.T) {
 	if r := h.obey(context.Background(), order{Do: "allow", Code: checkCode(key), Phone: "pixel"}); r.Error != "" {
 		t.Fatal(r.Error)
 	}
+	began := time.Now()
+	if r, err := c.Get(url + "/v1/hello"); err != nil || r.StatusCode != 204 || time.Since(began) > h.poll/2 {
+		t.Fatal(r, err)
+	}
 	if code, _ := get(t, c, url); code != 204 {
 		t.Fatal(code)
 	}

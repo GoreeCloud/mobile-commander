@@ -18,6 +18,14 @@ class RemoteAgentTest {
         lateinit var grant: RemoteGrant
         var step = 0
         var closed = false
+        var hellos = 0
+        /** Fails like the coming call would, so each failing step happens at the greeting. */
+        override fun hello() {
+            hellos++
+            failures[step]?.let { step++; throw it }
+        }
+        private val failures = mutableMapOf<Int, IOException>()
+        fun failing(at: Int, error: IOException) = apply { failures[at] = error }
         override fun next(): HubConnection.Question? {
             if (step == steps.size) { grant.stop(); return null }
             return steps[step++]()
@@ -54,7 +62,7 @@ class RemoteAgentTest {
         hub = Hub({ hub.grant.stop(); HubConnection.Question("id", "battery") })
         run(hub) { error("read after stop") }
         assertTrue(answers.isEmpty())
-        assertTrue(states.isEmpty())
+        assertEquals(listOf(State.CONNECTED), states)
     }
 
     @Test fun timeLimitEndsAccessEvenIfTheClockMovesBack() {
@@ -74,22 +82,26 @@ class RemoteAgentTest {
     }
 
     @Test fun keepsTryingMoreSlowlyWhileOffline() {
-        val fail = { throw IOException() }
-        run(Hub(fail, fail, fail, fail, fail, fail, { null }, fail))
+        val hub = Hub({ null }, { null }, { null }, { null }, { null }, { null }, { null }, { throw IOException() })
+        repeat(6) { hub.failing(it, IOException()) }
+        run(hub)
         assertEquals(listOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L, 60_000L, 250L, 5_000L), pauses)
-        assertEquals(State.UNREACHABLE, states.last())
+        assertEquals(List(6) { State.UNREACHABLE } + listOf(State.CONNECTED, State.UNREACHABLE, State.CONNECTED), states)
     }
 
     @Test fun wrongHubEndsAtOnce() {
-        run(Hub({ throw HubConnection.WrongHub() }, ask("battery")))
+        run(Hub(ask("battery"), ask("battery")).failing(0, HubConnection.WrongHub()))
         assertEquals(listOf(State.WRONG_HUB), states)
         assertTrue(answers.isEmpty())
     }
 
-    @Test fun waitsForApproval() {
-        run(Hub({ throw HubConnection.NotApproved() }, ask("battery")))
-        assertEquals(listOf(State.NOT_APPROVED, State.CONNECTED), states)
+    @Test fun waitsForApprovalAndGreetsOncePerConnection() {
+        val hub = Hub({ null }, ask("battery"), { throw HubConnection.NotApproved() }, { null })
+            .failing(0, HubConnection.NotApproved())
+        run(hub)
+        assertEquals(listOf(State.NOT_APPROVED, State.CONNECTED, State.NOT_APPROVED, State.CONNECTED), states)
         assertEquals("ok", answers.single().second)
+        assertEquals(3, hub.hellos)
     }
 
     @Test fun pairingCodeAcceptsOnlyAPrivateAddressAndACertificate() {

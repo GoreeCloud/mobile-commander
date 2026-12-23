@@ -64,6 +64,7 @@ class MainActivityFlowTest {
         override fun connect(hub: RemoteHub): HubConnection {
             connections++
             return object : HubConnection {
+                override fun hello() = Unit
                 override fun next() = questions.poll(50, TimeUnit.MILLISECONDS)
                 override fun answer(id: String, status: String, text: String) { answers += "$id $status $text" }
                 override fun close() = Unit
