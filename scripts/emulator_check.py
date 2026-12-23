@@ -250,9 +250,22 @@ def hide_keyboard():
         key("KEYCODE_BACK")
 
 
+def touch(x, y, attempt):
+    """Android 11's file picker ignores `input tap`, so also send the emulator's own touch, then Enter."""
+    if attempt % 3 == 1:
+        for button in ("1", "0"):
+            adb("emu", "event", "mouse", str(x), str(y), "0", button)
+            time.sleep(0.1)
+    else:
+        adb("shell", "input", "tap", str(x), str(y))
+    if attempt % 3 == 2:
+        for code in ("KEYCODE_TAB", "KEYCODE_ENTER"):
+            adb("shell", "input", "keyevent", code)
+
+
 def pick_file():
     """Tap the made-up file until the picker has really closed."""
-    for _ in range(6):
+    for attempt in range(9):
         time.sleep(2)
         if PKG in resumed():
             return
@@ -260,7 +273,7 @@ def pick_file():
         for target in (FILE, "Downloads", "Show roots"):
             hit = match(items, target)
             if hit:
-                adb("shell", "input", "tap", str(hit[1]), str(hit[2]))
+                touch(hit[1], hit[2], attempt)
                 break
     time.sleep(2)
     if PKG not in resumed():
