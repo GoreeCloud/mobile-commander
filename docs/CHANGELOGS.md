@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.10
+**Internal revision:** rev.11
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T15:28:43+00:00
+**Last edited:** 2026-12-23T09:26:22+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -34,3 +34,18 @@ Added fresh-build verification entry point, test identity checks and output fres
 Expanded local device diagnostics with validated capacity, available memory and processors available to the application, bounded platform labels and stop-all-inspections control. Corrected storage wording to distinguish unavailable capacity from actual used capacity, since reserved storage can be included. Four capacity-validation regression tests added; the report verifier requires the new suite.
 
 Final local verification: 27 core policy, 31 Android JVM and 11 report-verifier fixtures passed (69 total), all 52 actionable tasks executed, zero lint findings, APK v2 signature verified. Debug APK 32990969 bytes; SHA-256 1f24d866dd848d8cf4305b08c9d0f7a3ff37b2fced2b90f74de3a78e6eba5de3. No runtime qualification. GC UI theme source drift observed against protected upstream 11b3904c1b1bb9c0cd6f4cc292e30a7d6b349c68; update remains a separate qualified change.
+
+## 2026-12-23: 0.1.0-dev.2, not released
+
+- Added a problem report to Support and guidance. The owner writes it, sees all of it, and shares it through Android's own menu. Versions are included only by choice. No permission was added.
+- The version shown in the app now comes from the installed package instead of fixed text.
+- Added 13 interface tests that run the real activity on simulated API 30, 36 and 37, and five report tests.
+- Added a hosted Android build. It builds online once, then repeats the strict offline gate in `scripts/test-android.sh`.
+- Extended the backup exclusions to device-protected storage, for both cloud backup and device transfer.
+
+- Updated Activity Compose, Compose UI and Compose Foundation from 1.13.0 to 1.13.1. The hosted build is the first to run Android's update check online, and it stopped the build until these were current. A later library update can stop it the same way; update the library instead of hiding the finding.
+- The hosted build uses Gradle's open-source cache, because the default one is proprietary.
+
+Issue found and fixed: the first touch-size check failed because it measured a control that had scrolled partly out of view. The app was correct. The check now uses a screen tall enough to show every control and also requires the full 48 dp touch area.
+
+Rollback: revert the pull request commits. No stored data changed.

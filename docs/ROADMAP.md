@@ -1,8 +1,8 @@
 # Roadmap
 
-**Internal revision:** rev.10
+**Internal revision:** rev.11
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T15:28:43+00:00
+**Last edited:** 2026-12-23T09:26:22+00:00
 **Status:** Development candidate; no release
 
 First qualify Android lifecycle and upstream compatibility/licensing. Next implement native Android agent and real device tests, then an authenticated outbound gateway and typed tools. Qualify applicable MIPS and integrations individually before advanced capabilities, platform expansion and release. Require tested security, accessibility, recovery, packaging, review and CI; no dates or release claims.
@@ -24,3 +24,10 @@ Use the strict report verifier after every successful fresh Android build; retai
 Use the repeatable offline verification command before publication of Android changes. Remaining qualification: newer supported toolchain including its lint artifacts, disposable emulator and real-device behavior, accessible UI and exact protected-main MIPS source currency. No release promotion from build checks alone.
 
 Qualify the expanded local summary and stop-all control on a disposable emulator and physical device; verify screen-reader labels and lifecycle behavior. No new network or storage permissions. Remote access remains unavailable.
+
+## Next, as of 2026-12-23
+
+1. An approved product icon. Installing on an emulator or phone waits for it.
+2. Emulator and phone checks: file picker, screen reader, screenshots blocked, light and dark, tablet.
+3. A visible agent service that the owner starts and stops, built on the lifecycle rules recovered from the December 11 local work.
+4. Pairing through GoreeCloud Identity and Mesh. Do not ship a separate pairing protocol.

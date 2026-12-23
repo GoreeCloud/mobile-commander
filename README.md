@@ -1,17 +1,17 @@
 # GoreeCloud Mobile Commander
 
-**Internal revision:** rev.10
+**Internal revision:** rev.11
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T15:28:43+00:00
+**Last edited:** 2026-12-23T09:26:22+00:00
 **Status:** Development candidate; no release
 
-Native Android-first, consent-driven mobile device agent and self-hosted scoped AI access gateway. I intend to support explicit enrollment, device diagnostics, permitted files, approved routines and independent client revocation. Optional Remote Desktop Commander compatibility is subject to upstream authorization and qualification. A dependency-free Java 8-compatible local diagnostic admission contract is implemented in this development candidate. No gateway or remote connection is implemented; the Android local preview is described below. Run `sh scripts/test-core.sh` with JDK 17+ (tested using JDK 21). The contract checks local enablement, device/principal match, expiry, revocation and explicit capability scope; trusted authentication and fresh grant retrieval are separate unimplemented adapter responsibilities. Apache-2.0 applies to first-party repository materials; third-party reuse requires separate review. See [roadmap](docs/ROADMAP.md), [planned features](docs/PLANNED%20FEATURES.md), and [integrations](docs/INTEGRATIONS.md).
+Native Android-first, consent-driven mobile device agent and self-hosted scoped AI access gateway. I intend to support explicit enrollment, device diagnostics, permitted files, approved routines and independent client revocation. Optional Remote Desktop Commander compatibility is subject to upstream authorization and qualification. A dependency-free Java 8-compatible local diagnostic admission contract is implemented in this development candidate. No gateway or remote connection is implemented; the Android local preview is described below. GitHub Actions builds the app and repeats every check on each pull request. Run `sh scripts/test-core.sh` with JDK 17+ (tested using JDK 21). The contract checks local enablement, device/principal match, expiry, revocation and explicit capability scope; trusted authentication and fresh grant retrieval are separate unimplemented adapter responsibilities. Apache-2.0 applies to first-party repository materials; third-party reuse requires separate review. See [roadmap](docs/ROADMAP.md), [planned features](docs/PLANNED%20FEATURES.md), and [integrations](docs/INTEGRATIONS.md).
 
 ## Native development preview
-Version 0.1.0-dev.1: Kotlin and Compose app with explicit, foreground-only local approval of battery, app-data-volume storage, and Android version collectors. Session stops and clears on screen exit, manual stop, or expiry. No Internet permission, background service or remote connectivity. Build with the tested local Gradle 9.4.1, JDK 21, SDK 37.1, AGP 9.2.0 and Kotlin Compose plugin 2.2.10: `gradle --offline --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. Existing cached toolchain required. AGP warns about SDK 37.1; qualification remains pending. Debug signing only; physical-device runtime and GC UI visual/accessibility qualification pending. See [GC UI provenance](docs/GC%20UI%20PROVENANCE.md).
+Version 0.1.0-dev.2: Kotlin and Compose app with explicit, foreground-only local approval of battery, app-data-volume storage, and Android version collectors. Session stops and clears on screen exit, manual stop, or expiry. No Internet permission, background service or remote connectivity. Build with the tested local Gradle 9.4.1, JDK 21, SDK 37.1, AGP 9.2.0 and Kotlin Compose plugin 2.2.10: `gradle --offline --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. Existing cached toolchain required. AGP warns about SDK 37.1; qualification remains pending. Debug signing only; physical-device runtime and GC UI visual/accessibility qualification pending. See [GC UI provenance](docs/GC%20UI%20PROVENANCE.md).
 
 ### Consent lifecycle hardening
-The local preview now measures the 60-second approval using Android elapsed realtime, revokes on pause or window focus loss, clears stale results and uses a secure window. No networking or new permissions. Local verification: 27 core cases, 12 Android JVM consent tests, debug APK assembly and lint (zero findings). Physical runtime and hosted Android build remain unqualified.
+The local preview now measures the 60-second approval using Android elapsed realtime, revokes on pause or window focus loss, clears stale results and uses a secure window. No networking or new permissions. Local verification: 27 core cases, 12 Android JVM consent tests, debug APK assembly and lint (zero findings). Physical runtime remains unqualified.
 
 ### First-use guidance
 A three-step, non-card Compose setup guide explains offline inspection, privacy, and the first diagnostic action. Setup progress and tip dismissal are stored only in private local preferences; support controls replay education without granting access. Completing or replaying setup never approves diagnostics. Runtime visual/accessibility qualification is pending.
@@ -30,3 +30,9 @@ With a qualified absolute Gradle executable in GRADLE and the installed SDK in A
 
 ### Expanded local device summary
 Explicitly approved device information includes Android version, model, memory availability and processor count available to the app. The storage summary distinguishes capacity available to the app from capacity not available to it, which can include reserved space. Stop all local inspections clears diagnostics and disables file metadata inspection together. No persistent or remote access.
+
+### Support and problem reports
+**Support and guidance** shows the installed version, replays setup and tips, opens the project page and prepares a problem report. A report holds only what you type. App and Android versions are added only if you tick the box. You see the whole report before choosing **Share report**, which opens Android's share menu. The app has no network access, so it cannot send a report and cannot tell whether the app you picked did.
+
+### Simulated interface tests
+`MainActivityFlowTest` runs the real activity on simulated Android 11, 16 and 17 (API 30, 36 and 37) with Robolectric. It covers first-run setup, approval, expiry, leaving the app, losing window focus, stop controls, problem reports, control names, touch sizes and double-size text. This is not emulator or phone evidence. The first run downloads the simulated Android versions; later runs use the local cache.

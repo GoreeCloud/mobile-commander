@@ -1,8 +1,8 @@
 # Implemented features
 
-**Internal revision:** rev.8
+**Internal revision:** rev.9
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-15T15:28:43+00:00
+**Last edited:** 2026-12-23T09:26:22+00:00
 **Status:** Development candidate; no release
 
 Development candidate: pure local diagnostic policy for three enumerated read-only capabilities; immutable grant scope, explicit device/principal binding, half-open expiry interval, revocation and local stop. Local deterministic JVM tests cover positive and denial cases. The pure core itself performs no diagnostic collection, network, authentication, grant storage, replay defense or live integration. No release or physical-device evidence. Maintain exact revision, platform, test and deployment evidence when available. Stable Release Readiness: not assessable.
@@ -22,3 +22,11 @@ Local diagnostic countdown and progress indicator added; owner stop, pause, expi
 Local device-information scope now includes memory availability and app-visible processor count, with validated capacity and unknown-data fallback. Added a stop-all-inspections control that clears the diagnostic grant and file inspection state. Local only; runtime and accessibility verification remain outstanding.
 
 Final local verification: 27 core policy, 31 Android JVM and 11 report-verifier fixtures passed (69 total), all 52 actionable tasks executed, zero lint findings, APK v2 signature verified. Debug APK 32990969 bytes; SHA-256 1f24d866dd848d8cf4305b08c9d0f7a3ff37b2fced2b90f74de3a78e6eba5de3. No runtime qualification. GC UI theme source drift observed against protected upstream 11b3904c1b1bb9c0cd6f4cc292e30a7d6b349c68; update remains a separate qualified change.
+
+## Since 0.1.0-dev.2
+
+- **Support and problem reports:** version display, project link, and an owner-written report with a full preview and explicit sharing. Private vulnerability reporting is not set up yet, so the form asks people to leave security weaknesses out.
+- **Backup exclusions:** all nine Android storage domains are excluded from cloud backup and device transfer.
+- **Tested on simulated Android 11, 16 and 17:** setup never grants access; approval, results and file inspection end on stop, pause, focus loss or restart; approval expires on screen after 60 seconds; every control has a name and a 48 dp touch area, also at double text size.
+
+These tests simulate Android. Real picker behavior, screen readers, secure-window capture, battery use and visual quality still need an emulator and a phone.
