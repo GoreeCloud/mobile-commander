@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.SystemClock
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -104,7 +103,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val screenPrivacy = ScreenPrivacy(window, getSharedPreferences("screen_privacy_v1", MODE_PRIVATE))
         enableEdgeToEdge()
         guidancePreferences = getSharedPreferences("local_guidance_v1", MODE_PRIVATE)
         val stored = guidancePreferences.all
@@ -275,6 +274,8 @@ class MainActivity : ComponentActivity() {
                                         details.size?.let { Formatter.formatFileSize(this@MainActivity, it) } ?: unknown))
                                 }
                             }
+                            HorizontalDivider()
+                            ScreenPrivacySection(screenPrivacy)
                             HorizontalDivider()
                             Text(stringResource(R.string.about_heading), style = MaterialTheme.typography.titleMedium)
                             Text(stringResource(R.string.about_limits), style = MaterialTheme.typography.bodyMedium)

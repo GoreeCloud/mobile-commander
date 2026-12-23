@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.16
+**Internal revision:** rev.17
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T17:11:36+00:00
+**Last edited:** 2026-12-23T18:17:10+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -75,3 +75,8 @@ Rollback: revert the pull request. No stored data changed.
 
 - Fixed file inspection turning itself off when the file picker closed. On a real Android 17 phone, the app gets focus back, loses it for about 20 milliseconds, then gets it again. The app treated that as leaving. For one second after the picker returns, it now checks again after half a second. Pausing the app still ends access at once, and later focus loss is still immediate.
 - Added three tests that replay the phone's order of events, a lasting loss of focus, and leaving right after the picker. The Android 11 and 16 emulators had not shown the problem.
+
+## 2026-12-23: 0.1.0-dev.4, not released
+
+- Added **Allow screenshots** under **Screen privacy**. Screenshots stay blocked until the owner allows them. This follows the founder's direction of December 23 that every app must offer screenshots as an option, sensitive apps included.
+- The emulator check covers allowing, remembering and blocking again, and keeps pictures of the app for a visual check.
