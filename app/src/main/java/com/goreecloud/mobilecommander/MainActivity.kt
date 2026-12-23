@@ -55,10 +55,13 @@ class MainActivity : ComponentActivity() {
     private var fileUnavailable by mutableStateOf(false)
     private var fileJob: Job? = null
     private var fileCancellation: CancellationSignal? = null
+    private var pickerReturnedAt: Long? = null
+    private var windowFocused = false
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (fileAccess.enabled && fileAccess.pickerPending) {
             fileAccess = fileAccess.finishPicker()
+            pickerReturnedAt = SystemClock.elapsedRealtime()
             fileUri = uri?.takeIf { it.scheme == "content" }
         }
     }
@@ -319,18 +322,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         clear("Session ended because the app was paused.")
-        fileAccess = fileAccess.onBackground()
-        clearFileInspection()
+        pickerReturnedAt = null
+        endFileAccess()
         super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) {
-            if (approved) clear("Session ended because the window lost focus.")
-            fileAccess = fileAccess.onBackground()
-            clearFileInspection()
-        }
+        windowFocused = hasFocus
+        if (hasFocus) return
+        if (approved) clear("Session ended because the window lost focus.")
+        // Android can drop and restore focus within milliseconds of the picker closing.
+        // Only then, look again shortly after. Pausing still ends access at once.
+        val returned = pickerReturnedAt
+        if (returned != null && SystemClock.elapsedRealtime() - returned in 0 until PICKER_SETTLE_MILLIS) {
+            window.decorView.postDelayed({ if (!windowFocused) endFileAccess() }, FOCUS_RECHECK_MILLIS)
+        } else endFileAccess()
+    }
+
+    private fun endFileAccess() {
+        fileAccess = fileAccess.onBackground()
+        clearFileInspection()
     }
 
     private fun label(cap: Capability) = when (cap) {
@@ -341,6 +353,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val PICKER_SETTLE_MILLIS = 1_000L
+        private const val FOCUS_RECHECK_MILLIS = 500L
         private const val PROJECT_PAGE = "https://github.com/GoreeCloud/mobile-commander"
         private const val SECURITY_PAGE = "$PROJECT_PAGE/security/advisories/new"
     }
