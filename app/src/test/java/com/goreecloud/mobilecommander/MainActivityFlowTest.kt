@@ -1,0 +1,200 @@
+package com.goreecloud.mobilecommander
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.view.WindowManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
+
+/** Runs the real activity on simulated Android versions. This is not emulator or device evidence. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30, 36, 37], qualifiers = "w411dp-h891dp-xhdpi")
+class MainActivityFlowTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @After fun close() { scenario?.close() }
+
+    private fun launch(setupDone: Boolean): ActivityScenario<MainActivity> {
+        if (setupDone) context.getSharedPreferences("local_guidance_v1", Context.MODE_PRIVATE)
+            .edit().putInt("setup_step", GuidanceProgress.COMPLETE).commit()
+        return ActivityScenario.launch(MainActivity::class.java).also { scenario = it }
+    }
+    private fun press(text: String) { compose.onNodeWithText(text).performScrollTo().performClick() }
+    private fun absent(text: String) = compose.onAllNodesWithText(text).assertCountEquals(0)
+    private fun shown(text: String) = compose.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+    private fun readBattery() {
+        press("Battery level and charging")
+        press("Approve local inspection")
+        press("Read selected")
+        shown("Results")
+    }
+
+    @Test fun firstRunTeachesWithoutGrantingAccess() {
+        launch(setupDone = false)
+        shown("Your device, your control")
+        absent("Approve local inspection")
+        press("Continue")
+        press("Back")
+        shown("Your device, your control")
+        press("Continue")
+        press("Continue")
+        press("Open diagnostics")
+        compose.onNodeWithText("Approve local inspection").performScrollTo().assertIsNotEnabled()
+        absent("Read selected")
+        absent("Choose a file")
+    }
+
+    @Test fun setupIsRememberedButAccessIsNot() {
+        val first = launch(setupDone = true)
+        readBattery()
+        first.recreate()
+        absent("Your device, your control")
+        absent("Results")
+        absent("Read selected")
+        compose.onNodeWithText("Approve local inspection").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun stopClearsResults() {
+        launch(setupDone = true)
+        readBattery()
+        press("Stop and clear")
+        absent("Results")
+        absent("Read selected")
+        shown("Session stopped. Results cleared.")
+    }
+
+    @Test fun leavingTheAppRevokesAccess() {
+        val activity = launch(setupDone = true)
+        readBattery()
+        activity.moveToState(Lifecycle.State.STARTED)
+        activity.moveToState(Lifecycle.State.RESUMED)
+        absent("Results")
+        absent("Read selected")
+    }
+
+    @Test fun losingWindowFocusRevokesAccess() {
+        val activity = launch(setupDone = true)
+        readBattery()
+        activity.onActivity { it.onWindowFocusChanged(false) }
+        absent("Results")
+        absent("Read selected")
+    }
+
+    @Test fun approvalExpiresOnScreen() {
+        launch(setupDone = true)
+        readBattery()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(61))
+        compose.mainClock.advanceTimeBy(2_000)
+        absent("Results")
+        absent("Read selected")
+        shown("Session expired. Results cleared.")
+    }
+
+    @Test fun fileInspectionIsOffUntilEnabledAndStopAllTurnsItOff() {
+        launch(setupDone = true)
+        absent("Stop all local inspections")
+        press("Allow local file inspection")
+        shown("Choose a file")
+        press("Stop all local inspections")
+        absent("Choose a file")
+    }
+
+    @Test fun reportIsSharedOnlyWhenAskedAndMatchesThePreview() {
+        launch(setupDone = true)
+        val app = shadowOf(context as android.app.Application)
+        press("Report a problem")
+        compose.onNodeWithText("Share report").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Summary (required)").performScrollTo().performTextInput("Wrong level")
+        compose.onNodeWithText("What happened? (required)").performScrollTo().performTextInput("It said 0%")
+        val expected = checkNotNull(ProblemReport("Wrong level", "It said 0%", "").text())
+        shown(expected)
+        assertNull(app.nextStartedActivity)
+        press("Share report")
+        val chooser = app.nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION") val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals(Intent.ACTION_SEND, send.action)
+        assertEquals(expected, send.getStringExtra(Intent.EXTRA_TEXT))
+        press("Include the app and Android versions")
+        press("Share report")
+        @Suppress("DEPRECATION") val second =
+            app.nextStartedActivity.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertTrue(second.getStringExtra(Intent.EXTRA_TEXT)!!.contains("API ${android.os.Build.VERSION.SDK_INT}"))
+        press("Discard report")
+        press("Report a problem")
+        absent(expected)
+    }
+
+    @Test fun projectLinkCarriesNoDeviceData() {
+        launch(setupDone = true)
+        press("Open the project page")
+        val intent = shadowOf(context as android.app.Application).nextStartedActivity
+        assertEquals("https://github.com/GoreeCloud/mobile-commander", intent.dataString)
+        assertNull(intent.extras)
+    }
+
+    @Test fun windowIsSecureAndManifestStaysLocal() {
+        launch(setupDone = true).onActivity {
+            assertNotEquals(0, it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        val info = context.packageManager.getPackageInfo(context.packageName,
+            PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS)
+        val requested = info.requestedPermissions.orEmpty().toSet()
+        assertFalse(Manifest.permission.INTERNET in requested)
+        assertTrue("unexpected permissions: $requested", requested.all { it.startsWith(context.packageName) })
+        assertTrue(info.services.isNullOrEmpty())
+        assertTrue(info.receivers.isNullOrEmpty())
+    }
+
+    @Test fun controlsAreNamedAndLargeEnoughToTouch() {
+        launch(setupDone = true)
+        press("Allow local file inspection")
+        press("Report a problem")
+        checkControls()
+    }
+
+    @Test fun setupStaysReachableAtDoubleTextSize() {
+        RuntimeEnvironment.setFontScale(2f)
+        launch(setupDone = false)
+        press("Continue")
+        checkControls()
+        press("Continue")
+        press("Open diagnostics")
+        shown("Diagnostic access")
+        checkControls()
+    }
+
+    private fun checkControls() {
+        val minimum = 48 * context.resources.displayMetrics.density - 1
+        val nodes = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+        assertTrue(nodes.isNotEmpty())
+        nodes.forEach { node ->
+            val label = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+                ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
+            assertFalse("control without a name: ${node.config}", label.isNullOrBlank())
+            assertTrue("$label is too short to touch", node.touchBoundsInRoot.height >= minimum ||
+                node.size.height >= minimum || node.config.contains(SemanticsActions.SetText))
+        }
+    }
+}

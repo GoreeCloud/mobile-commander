@@ -2,8 +2,10 @@ package com.goreecloud.mobilecommander
 
 import android.content.SharedPreferences
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
+import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.SystemClock
@@ -14,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -103,6 +106,10 @@ class MainActivity : ComponentActivity() {
         guidancePreferences = getSharedPreferences("local_guidance_v1", MODE_PRIVATE)
         val stored = guidancePreferences.all
         guidance = GuidanceProgress.restore(stored["setup_step"], stored["tips_dismissed"])
+        val info = packageManager.getPackageInfo(packageName, 0)
+        val version = getString(R.string.version_label, info.versionName ?: "", info.longVersionCode)
+        val environment = getString(R.string.report_environment, version,
+            Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
         val diagnostics = LocalDiagnostics(this)
         val fileInspector = LocalFileInspector(contentResolver)
         setContent {
@@ -266,27 +273,38 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             HorizontalDivider()
-                            Text("About this preview", style = MaterialTheme.typography.titleMedium)
-                            Text("0.1.0-dev.1 · No network, service, pairing, screen capture, privileged access or stored grants.",
-                                style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.about_heading), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.about_limits), style = MaterialTheme.typography.bodyMedium)
                             HorizontalDivider()
-                            Text(stringResource(R.string.guide_support), style = MaterialTheme.typography.titleMedium)
-                            TextButton(onClick = {
-                                clear("Session ended. Setup guide opened.")
-                                disableFileInspection()
-                                replayStep = 0
-                            }) { Text(stringResource(R.string.guide_replay)) }
-                            if (guidance.tipsDismissed) {
-                                TextButton(onClick = { saveGuidance(guidance.replayTips()) }) {
-                                    Text(stringResource(R.string.tip_replay))
-                                }
-                            }
+                            SupportSection(version, environment, guidance.tipsDismissed,
+                                replaySetup = {
+                                    clear("Session ended. Setup guide opened.")
+                                    disableFileInspection()
+                                    replayStep = 0
+                                },
+                                replayTips = { saveGuidance(guidance.replayTips()) },
+                                share = ::shareReport, openProject = ::openProject)
                         }
                     }
                 }
             }
         }
     }
+
+    /** Hands the previewed text to an app the owner picks. True means only that Android accepted the request. */
+    private fun shareReport(text: String): Boolean = open(Intent.createChooser(
+        Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.report_subject))
+            .putExtra(Intent.EXTRA_TEXT, text),
+        getString(R.string.report_share)))
+
+    /** A fixed public address; nothing about the device or the report is added to it. */
+    private fun openProject(): Boolean = open(Intent(Intent.ACTION_VIEW, PROJECT_PAGE.toUri()))
+
+    private fun open(intent: Intent): Boolean = try {
+        startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) { false }
 
     private fun clear(message: String) {
         session.stop()
@@ -318,5 +336,9 @@ class MainActivity : ComponentActivity() {
         Capability.BATTERY_STATUS -> "Battery level and charging"
         Capability.STORAGE_SUMMARY -> "Available storage"
         Capability.DEVICE_INFO -> getString(R.string.device_info_scope)
+    }
+
+    companion object {
+        private const val PROJECT_PAGE = "https://github.com/GoreeCloud/mobile-commander"
     }
 }
