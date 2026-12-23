@@ -1,14 +1,14 @@
 # GoreeCloud Mobile Commander
 
-**Internal revision:** rev.16
+**Internal revision:** rev.17
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T18:17:10+00:00
+**Last edited:** 2026-12-23T18:50:06+00:00
 **Status:** Development candidate; no release
 
 Native Android-first, consent-driven mobile device agent and self-hosted scoped AI access gateway. I intend to support explicit enrollment, device diagnostics, permitted files, approved routines and independent client revocation. Optional Remote Desktop Commander compatibility is subject to upstream authorization and qualification. A dependency-free Java 8-compatible local diagnostic admission contract is implemented in this development candidate. No gateway or remote connection is implemented; the Android local preview is described below. GitHub Actions builds the app and repeats every check on each pull request. Run `sh scripts/test-core.sh` with JDK 17+ (tested using JDK 21). The contract checks local enablement, device/principal match, expiry, revocation and explicit capability scope; trusted authentication and fresh grant retrieval are separate unimplemented adapter responsibilities. Apache-2.0 applies to first-party repository materials; third-party reuse requires separate review. See [roadmap](docs/ROADMAP.md), [planned features](docs/PLANNED%20FEATURES.md), and [integrations](docs/INTEGRATIONS.md).
 
 ## Native development preview
-Version 0.1.0-dev.4: Kotlin and Compose app with explicit, foreground-only local approval of battery, app-data-volume storage, and Android version collectors. Session stops and clears on screen exit, manual stop, or expiry. No Internet permission, background service or remote connectivity. Build with the tested local Gradle 9.4.1, JDK 21, SDK 37.1, AGP 9.2.0 and Kotlin Compose plugin 2.2.10: `gradle --offline --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. Existing cached toolchain required. AGP warns about SDK 37.1; qualification remains pending. Debug signing only; physical-device runtime and GC UI visual/accessibility qualification pending. See [GC UI provenance](docs/GC%20UI%20PROVENANCE.md).
+Version 0.1.0-dev.5: Kotlin and Compose app with explicit, foreground-only local approval of battery, app-data-volume storage, and Android version collectors. Session stops and clears on screen exit, manual stop, or expiry. No Internet permission, background service or remote connectivity. Build with the tested local Gradle 9.4.1, JDK 21, SDK 37.1, AGP 9.2.0 and Kotlin Compose plugin 2.2.10: `gradle --offline --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. Existing cached toolchain required. AGP warns about SDK 37.1; qualification remains pending. Debug signing only; physical-device runtime and GC UI visual/accessibility qualification pending. See [GC UI provenance](docs/GC%20UI%20PROVENANCE.md).
 
 ### Consent lifecycle hardening
 The local preview now measures the 60-second approval using Android elapsed realtime, revokes on pause or window focus loss, clears stale results and uses a secure window. No networking or new permissions. Local verification: 27 core cases, 12 Android JVM consent tests, debug APK assembly and lint (zero findings). Physical runtime remains unqualified.
@@ -47,4 +47,4 @@ The **Android emulator** workflow installs the debug app on new Android 11 and 1
 Report them privately, as described in [SECURITY.md](SECURITY.md). The app links to the same private form in **Support and guidance**.
 
 ### Screenshots
-Android blocks screenshots, recording and the recent apps preview of this app until the owner turns on **Allow screenshots** under **Screen privacy**. The choice takes effect at once, is remembered, and gives no access to anything else.
+**Screen privacy** lets the owner choose how screenshots, recording and screen sharing work: **Block** (the default), **Allow until I leave**, or **Always allow**. A temporary choice ends when the app leaves the screen or the screen turns off, and turning the phone does not end it. With **Always allow** on Android 13 or later, the picture in recent apps has its own switch and starts hidden. None of these choices gives access to anything else.

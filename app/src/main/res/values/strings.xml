@@ -48,8 +48,14 @@
     <string name="all_inspections_stopped">All local inspections stopped. Results cleared.</string>
     <string name="version_label">%1$s (build %2$d)</string>
     <string name="screen_privacy_heading">Screen privacy</string>
-    <string name="screen_privacy_detail">Screenshots of this app are blocked unless you allow them. When allowed, screenshots, screen recording, screen sharing and the recent apps view can show whatever is on this screen.</string>
-    <string name="screen_privacy_allow">Allow screenshots</string>
+    <string name="screen_privacy_detail">Choose how screenshots, screen recording and screen sharing work in this app.</string>
+    <string name="screenshots_block">Block</string>
+    <string name="screenshots_block_detail">Nothing can capture this app.</string>
+    <string name="screenshots_until_leaving">Allow until I leave</string>
+    <string name="screenshots_until_leaving_detail">Blocks again when you leave the app or the screen turns off.</string>
+    <string name="screenshots_always">Always allow</string>
+    <string name="screenshots_always_detail">Anything on this screen can be captured until you change this.</string>
+    <string name="screen_privacy_hide_recents">Hide the picture in recent apps</string>
     <string name="about_heading">About this preview</string>
     <string name="about_limits">No network access, background service, pairing, screen capture, privileged access or stored approvals.</string>
     <string name="support_version">Version %1$s</string>

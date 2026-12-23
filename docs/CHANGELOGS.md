@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.17
+**Internal revision:** rev.18
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T18:17:10+00:00
+**Last edited:** 2026-12-23T18:50:06+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -80,3 +80,8 @@ Rollback: revert the pull request. No stored data changed.
 
 - Added **Allow screenshots** under **Screen privacy**. Screenshots stay blocked until the owner allows them. This follows the founder's direction of December 23 that every app must offer screenshots as an option, sensitive apps included.
 - The emulator check covers allowing, remembering and blocking again, and keeps pictures of the app for a visual check.
+
+## 2026-12-23: 0.1.0-dev.5, not released
+
+- Replaced the single screenshot switch with three choices: block, allow until leaving, and always allow. Added a separate switch for the picture in recent apps on Android 13 or later. This follows the founder's decision that people choose in settings how screenshots are controlled.
+- Someone who had turned on the dev.4 switch keeps **Always allow**. The recent apps picture is now hidden until they choose to show it.

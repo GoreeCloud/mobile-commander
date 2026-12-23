@@ -217,25 +217,72 @@ class MainActivityFlowTest {
         }
     }
 
-    @Test fun screenshotsAreAChoiceThatIsRemembered() {
+    private fun privacyPreferences() = context.getSharedPreferences("screen_privacy_v1", Context.MODE_PRIVATE)
+    private fun choose(mode: ScreenshotMode) = press(context.getString(mode.label))
+    private fun leaveAndReturn(activity: ActivityScenario<MainActivity>) {
+        activity.moveToState(Lifecycle.State.CREATED)
+        activity.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+    }
+
+    @Test fun screenshotsStartBlocked() {
         val activity = launch(setupDone = true)
         assertTrue(activity.secure())
-        press("Allow screenshots")
+        absent("Hide the picture in recent apps")
+    }
+
+    @Test fun alwaysAllowIsRememberedAndGrantsNothingElse() {
+        val activity = launch(setupDone = true)
+        choose(ScreenshotMode.ALWAYS)
         assertFalse(activity.secure())
-        absent("Read selected")
         compose.onNodeWithText("Approve local inspection").performScrollTo().assertIsNotEnabled()
+        absent("Choose a file")
+        leaveAndReturn(activity)
+        assertFalse(activity.secure())
         activity.recreate()
         assertFalse(activity.secure())
-        press("Allow screenshots")
+        choose(ScreenshotMode.BLOCK)
         assertTrue(activity.secure())
         activity.recreate()
         assertTrue(activity.secure())
     }
 
-    @Test fun unreadableScreenshotChoiceStaysBlocked() {
-        context.getSharedPreferences("screen_privacy_v1", Context.MODE_PRIVATE)
-            .edit().putString("allow_screenshots", "true").commit()
+    @Test fun temporaryChoiceSurvivesTurningButEndsOnLeaving() {
+        val activity = launch(setupDone = true)
+        choose(ScreenshotMode.UNTIL_LEAVING)
+        assertFalse(activity.secure())
+        assertEquals("BLOCK", privacyPreferences().getString("screenshot_mode", null))
+        activity.moveToState(Lifecycle.State.STARTED)
+        activity.moveToState(Lifecycle.State.RESUMED)
+        assertFalse(activity.secure())
+        activity.recreate()
+        assertFalse(activity.secure())
+        leaveAndReturn(activity)
+        assertTrue(activity.secure())
+        activity.close()
         assertTrue(launch(setupDone = true).secure())
+    }
+
+    @Test fun recentAppsPictureHasItsOwnChoiceWhereAndroidSupportsIt() {
+        launch(setupDone = true)
+        choose(ScreenshotMode.ALWAYS)
+        if (android.os.Build.VERSION.SDK_INT < 33) absent("Hide the picture in recent apps")
+        else {
+            compose.onNodeWithText("Hide the picture in recent apps").performScrollTo().assertIsOn()
+            press("Hide the picture in recent apps")
+            assertFalse(privacyPreferences().getBoolean("hide_from_recents", true))
+        }
+    }
+
+    @Test fun earlierAndUnreadableChoicesAreHandled() {
+        assertEquals(ScreenshotMode.ALWAYS, ScreenshotMode.restore(mapOf("allow_screenshots" to true)))
+        assertEquals(ScreenshotMode.BLOCK, ScreenshotMode.restore(mapOf("allow_screenshots" to false)))
+        assertEquals(ScreenshotMode.BLOCK, ScreenshotMode.restore(mapOf("allow_screenshots" to true, "screenshot_mode" to "BLOCK")))
+        assertEquals(ScreenshotMode.BLOCK, ScreenshotMode.restore(mapOf("allow_screenshots" to "true")))
+        assertEquals(ScreenshotMode.BLOCK, ScreenshotMode.restore(mapOf("screenshot_mode" to 7)))
+        assertEquals(ScreenshotMode.BLOCK, ScreenshotMode.restore(mapOf("screenshot_mode" to "UNTIL_LEAVING")))
+        privacyPreferences().edit().putBoolean("allow_screenshots", true).commit()
+        assertFalse(launch(setupDone = true).secure())
     }
 
     private fun ActivityScenario<MainActivity>.secure(): Boolean {
