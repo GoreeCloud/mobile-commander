@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.12
+**Internal revision:** rev.13
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T09:55:31+00:00
+**Last edited:** 2026-12-23T09:56:02+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -51,3 +51,11 @@ Issue found and fixed: the first touch-size check failed because it measured a c
 Rollback: revert the pull request commits. No stored data changed.
 
 - Added the official icon, "Command, approved", which the founder chose on December 23. It has Android adaptive and themed versions, copied from GoreeCloud/brand-assets `products/mobile-commander`. The temporary icon is gone.
+
+## 2026-12-23: background limits and agent rules, not released
+
+- Added the **Background limits** inspection.
+- Published the start, health and stop rules for a future agent, with 72 lifecycle and service scenarios and 8 readiness groups that check 6,561 start combinations. They came from an unpublished local patch of December 10. The app does not start an agent.
+- Left out that patch's pairing message format and disposable key check. The reasons are in `docs/AGENT LIFECYCLE.md`.
+
+Rollback: revert the pull request. No stored data changed.

@@ -7,11 +7,14 @@ import sys
 import xml.etree.ElementTree as ET
 
 REQUIRED = {
+    "com.goreecloud.mobilecommander.AgentLifecycleTest": 1,
+    "com.goreecloud.mobilecommander.AgentReadinessTest": 8,
+    "com.goreecloud.mobilecommander.AgentServiceBoundaryTest": 1,
     "com.goreecloud.mobilecommander.GuidanceProgressTest": 6,
     "com.goreecloud.mobilecommander.LocalCapacityTest": 4,
     "com.goreecloud.mobilecommander.LocalConsentSessionTest": 14,
     "com.goreecloud.mobilecommander.LocalFileAccessTest": 7,
-    "com.goreecloud.mobilecommander.MainActivityFlowTest": 42,
+    "com.goreecloud.mobilecommander.MainActivityFlowTest": 45,
     "com.goreecloud.mobilecommander.ProblemReportTest": 5,
 }
 

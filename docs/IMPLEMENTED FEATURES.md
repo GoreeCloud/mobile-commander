@@ -1,8 +1,8 @@
 # Implemented features
 
-**Internal revision:** rev.10
+**Internal revision:** rev.11
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T09:55:31+00:00
+**Last edited:** 2026-12-23T09:56:02+00:00
 **Status:** Development candidate; no release
 
 Development candidate: pure local diagnostic policy for three enumerated read-only capabilities; immutable grant scope, explicit device/principal binding, half-open expiry interval, revocation and local stop. Local deterministic JVM tests cover positive and denial cases. The pure core itself performs no diagnostic collection, network, authentication, grant storage, replay defense or live integration. No release or physical-device evidence. Maintain exact revision, platform, test and deployment evidence when available. Stable Release Readiness: not assessable.
@@ -32,3 +32,5 @@ Final local verification: 27 core policy, 31 Android JVM and 11 report-verifier 
 These tests simulate Android. Real picker behavior, screen readers, secure-window capture, battery use and visual quality still need an emulator and a phone.
 
 - **Official icon:** "Command, approved", with adaptive and themed versions. A test checks that the package uses it.
+- **Background limits:** five Android readings under the same short approval, tested on simulated Android 11, 16 and 17. Real phones can differ by manufacturer.
+- **Agent rules:** tested logic only. No service, connection or pairing exists.

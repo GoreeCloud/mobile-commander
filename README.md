@@ -1,8 +1,8 @@
 # GoreeCloud Mobile Commander
 
-**Internal revision:** rev.11
+**Internal revision:** rev.12
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T09:26:22+00:00
+**Last edited:** 2026-12-23T09:34:01+00:00
 **Status:** Development candidate; no release
 
 Native Android-first, consent-driven mobile device agent and self-hosted scoped AI access gateway. I intend to support explicit enrollment, device diagnostics, permitted files, approved routines and independent client revocation. Optional Remote Desktop Commander compatibility is subject to upstream authorization and qualification. A dependency-free Java 8-compatible local diagnostic admission contract is implemented in this development candidate. No gateway or remote connection is implemented; the Android local preview is described below. GitHub Actions builds the app and repeats every check on each pull request. Run `sh scripts/test-core.sh` with JDK 17+ (tested using JDK 21). The contract checks local enablement, device/principal match, expiry, revocation and explicit capability scope; trusted authentication and fresh grant retrieval are separate unimplemented adapter responsibilities. Apache-2.0 applies to first-party repository materials; third-party reuse requires separate review. See [roadmap](docs/ROADMAP.md), [planned features](docs/PLANNED%20FEATURES.md), and [integrations](docs/INTEGRATIONS.md).
@@ -36,3 +36,6 @@ Explicitly approved device information includes Android version, model, memory a
 
 ### Simulated interface tests
 `MainActivityFlowTest` runs the real activity on simulated Android 11, 16 and 17 (API 30, 36 and 37) with Robolectric. It covers first-run setup, approval, expiry, leaving the app, losing window focus, stop controls, problem reports, control names, touch sizes and double-size text. This is not emulator or phone evidence. The first run downloads the simulated Android versions; later runs use the local cache.
+
+### Background limits
+A fourth inspection, **Background limits**, shows whether Android allows notifications for the app and whether background restriction, Battery Saver, unrestricted battery use or Low Power Standby is on. It uses the same 60-second approval, changes no setting, and needs no new permission. When Android does not provide an answer, the app says so. See the [agent lifecycle rules](docs/AGENT%20LIFECYCLE.md) for how these readings will be used.

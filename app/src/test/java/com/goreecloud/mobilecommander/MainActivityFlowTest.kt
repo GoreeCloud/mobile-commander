@@ -76,6 +76,17 @@ class MainActivityFlowTest {
         compose.onNodeWithText("Approve local inspection").performScrollTo().assertIsNotEnabled()
     }
 
+    @Test fun backgroundLimitsReportAndroidSettingsWithoutGuessing() {
+        launch(setupDone = true)
+        shadowOf(context.getSystemService(android.os.PowerManager::class.java)).setIsPowerSaveMode(true)
+        press("Background limits")
+        press("Approve local inspection")
+        press("Read selected")
+        val standby = if (android.os.Build.VERSION.SDK_INT >= 33) "No" else "Android does not say"
+        shown("Notifications allowed for this app: Yes\nBackground use restricted for this app: No\n" +
+            "Battery Saver on: Yes\nUnrestricted battery use for this app: No\nLow Power Standby on: $standby")
+    }
+
     @Test fun stopClearsResults() {
         launch(setupDone = true)
         readBattery()
