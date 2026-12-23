@@ -109,8 +109,10 @@ def key(code):
 
 
 def visible_share():
-    """Share of the middle of a normal screenshot that is not black."""
-    raw = adb("exec-out", "screencap", binary=True)
+    """Share of the middle of a normal screenshot that is not black. Android 11 refuses a protected one."""
+    raw = adb("exec-out", "screencap", binary=True, ok=False)
+    if len(raw) < 1000:
+        return 0.0
     width, height = struct.unpack("<II", raw[:8])
     pixels = raw[len(raw) - width * height * 4:]
     lit = total = 0
@@ -145,7 +147,7 @@ def run():
     wait("Your device, your control")
     passed("first start opens setup")
     require(absent("Approve local inspection"), "setup offers no access")
-    require(visible_share() < 0.01, "screenshots of the app are black")
+    require(visible_share() < 0.01, "screenshots of the app are blocked")
     tap("Continue")
     key("KEYCODE_BACK")
     require(match(nodes(), "Your device, your control"), "Back returns to the previous setup step")
