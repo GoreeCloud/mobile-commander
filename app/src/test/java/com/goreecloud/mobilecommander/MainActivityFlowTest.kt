@@ -158,12 +158,17 @@ class MainActivityFlowTest {
         absent(expected)
     }
 
-    @Test fun projectLinkCarriesNoDeviceData() {
+    @Test fun webLinksCarryNoDeviceData() {
         launch(setupDone = true)
-        press("Open the project page")
-        val intent = shadowOf(context as android.app.Application).nextStartedActivity
-        assertEquals("https://github.com/GoreeCloud/mobile-commander", intent.dataString)
-        assertNull(intent.extras)
+        mapOf("Open the project page" to "https://github.com/GoreeCloud/mobile-commander",
+            "Report a security weakness privately" to
+                "https://github.com/GoreeCloud/mobile-commander/security/advisories/new").forEach { (label, address) ->
+            press(label)
+            val intent = shadowOf(context as android.app.Application).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, intent.action)
+            assertEquals(address, intent.dataString)
+            assertNull(intent.extras)
+        }
     }
 
     @Test fun windowIsSecureAndManifestStaysLocal() {

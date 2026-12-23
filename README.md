@@ -1,8 +1,8 @@
 # GoreeCloud Mobile Commander
 
-**Internal revision:** rev.13
+**Internal revision:** rev.14
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T10:47:54+00:00
+**Last edited:** 2026-12-23T11:20:29+00:00
 **Status:** Development candidate; no release
 
 Native Android-first, consent-driven mobile device agent and self-hosted scoped AI access gateway. I intend to support explicit enrollment, device diagnostics, permitted files, approved routines and independent client revocation. Optional Remote Desktop Commander compatibility is subject to upstream authorization and qualification. A dependency-free Java 8-compatible local diagnostic admission contract is implemented in this development candidate. No gateway or remote connection is implemented; the Android local preview is described below. GitHub Actions builds the app and repeats every check on each pull request. Run `sh scripts/test-core.sh` with JDK 17+ (tested using JDK 21). The contract checks local enablement, device/principal match, expiry, revocation and explicit capability scope; trusted authentication and fresh grant retrieval are separate unimplemented adapter responsibilities. Apache-2.0 applies to first-party repository materials; third-party reuse requires separate review. See [roadmap](docs/ROADMAP.md), [planned features](docs/PLANNED%20FEATURES.md), and [integrations](docs/INTEGRATIONS.md).
@@ -42,3 +42,6 @@ A fourth inspection, **Background limits**, shows whether Android allows notific
 
 ### Emulator check
 The **Android emulator** workflow installs the debug app on new Android 11 and 16 emulators and uses it: setup, all four inspections, expiry, leaving and turning the phone, the file picker, sharing a report, double-size text in dark mode, and the launcher. `scripts/emulator_check.py` refuses to run outside a GitHub-hosted runner. It uses one made-up file. It is not phone, TalkBack or battery evidence.
+
+### Security weaknesses
+Report them privately, as described in [SECURITY.md](SECURITY.md). The app links to the same private form in **Support and guidance**.

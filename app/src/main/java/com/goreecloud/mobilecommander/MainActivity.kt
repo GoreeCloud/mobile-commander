@@ -283,7 +283,8 @@ class MainActivity : ComponentActivity() {
                                     replayStep = 0
                                 },
                                 replayTips = { saveGuidance(guidance.replayTips()) },
-                                share = ::shareReport, openProject = ::openProject)
+                                share = ::shareReport, openProject = { openPage(PROJECT_PAGE) },
+                                openSecurity = { openPage(SECURITY_PAGE) })
                         }
                     }
                 }
@@ -298,8 +299,8 @@ class MainActivity : ComponentActivity() {
             .putExtra(Intent.EXTRA_TEXT, text),
         getString(R.string.report_share)))
 
-    /** A fixed public address; nothing about the device or the report is added to it. */
-    private fun openProject(): Boolean = open(Intent(Intent.ACTION_VIEW, PROJECT_PAGE.toUri()))
+    /** Only the two fixed addresses below; nothing about the device or the report is added to it. */
+    private fun openPage(page: String): Boolean = open(Intent(Intent.ACTION_VIEW, page.toUri()))
 
     private fun open(intent: Intent): Boolean = try {
         startActivity(intent)
@@ -341,5 +342,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val PROJECT_PAGE = "https://github.com/GoreeCloud/mobile-commander"
+        private const val SECURITY_PAGE = "$PROJECT_PAGE/security/advisories/new"
     }
 }
