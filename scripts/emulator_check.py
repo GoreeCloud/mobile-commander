@@ -5,12 +5,15 @@ Runs only on a GitHub-hosted runner. Not phone, TalkBack or battery evidence.
 import hashlib, json, os, pathlib, re, struct, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
+import remote_check
+
 PKG = "com.goreecloud.mobilecommander"
 SERIAL = "emulator-5556"
 ADB = [os.environ["ANDROID_HOME"] + "/platform-tools/adb", "-s", SERIAL]
 OUT = pathlib.Path(os.environ["RUNNER_TEMP"]) / "commander-emulator"
 APK = pathlib.Path("app/build/outputs/apk/debug/app-debug.apk")
 FILE, FILE_BODY = "commander-check.txt", b"synthetic check file\n"
+HUB = pathlib.Path(os.environ["RUNNER_TEMP"]) / "mc-hub"
 checks = []
 
 
@@ -60,8 +63,13 @@ def swipe(up):
     time.sleep(0.6)
 
 
-def find(text, prefix=False, required=True):
-    """Scroll down, then back up, until the text is comfortably on screen."""
+def find(text, prefix=False, required=True, seconds=0):
+    """Scroll down, then back up, until the text is comfortably on screen. Repeat for that many seconds."""
+    end = time.time() + seconds
+    while time.time() < end:
+        hit = find(text, prefix, required=False)
+        if hit:
+            return hit
     for up in (True, False):
         last = None
         for _ in range(30):
@@ -209,6 +217,8 @@ def run():
     require(find(f"Size: {len(FILE_BODY)} B", prefix=True), "chosen file shows its name, type and size")
     tap("Stop all local inspections")
     require(absent("Choose a file", f"Name: {FILE}"), "stopping clears the file")
+
+    remote_check.check(sys.modules[__name__], str(HUB))
 
     tap("Report a problem")
     tap("Summary (required)")

@@ -1,0 +1,126 @@
+package com.goreecloud.mobilecommander
+
+import com.goreecloud.mobilecommander.core.DiagnosticPolicy.Capability
+import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.security.MessageDigest
+import java.security.cert.CertificateException
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.util.Base64
+
+/** Where the owner's hub is and the one certificate that proves it. Holds public data only. */
+internal class RemoteHub private constructor(val code: String, val address: String, val certificate: X509Certificate) {
+    companion object {
+        /** Reads a pairing code. Only a numeric private-network address is accepted. */
+        fun parse(text: String): RemoteHub? {
+            val code = text.filterNot(Char::isWhitespace)
+            val parts = code.split('|')
+            if (code.length > 4_096 || parts.size != 3 || parts[0] != "mc1") return null
+            val at = Regex("""(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})""").matchEntire(parts[1])
+                ?.groupValues?.drop(1)?.map(String::toInt) ?: return null
+            if (at.take(4).any { it > 255 } || at[4] !in 1..65_535 || !private(at[0], at[1])) return null
+            val certificate = try {
+                CertificateFactory.getInstance("X.509").generateCertificate(
+                    ByteArrayInputStream(Base64.getUrlDecoder().decode(parts[2]))) as? X509Certificate
+            } catch (_: IllegalArgumentException) { null } catch (_: CertificateException) { null }
+            return certificate?.let { RemoteHub(code, parts[1], it) }
+        }
+
+        private fun private(a: Int, b: Int) = a == 10 || a == 127 || a == 192 && b == 168 ||
+            a == 172 && b in 16..31 || a == 100 && b in 64..127
+    }
+}
+
+/** The first 125 bits of the phone key's SHA-256, for the owner to compare with what the hub shows. */
+internal fun checkCode(publicKey: ByteArray): String {
+    val hash = MessageDigest.getInstance("SHA-256").digest(publicKey)
+    return (0 until 25).map { i ->
+        val value = (0 until 5).fold(0) { sum, j ->
+            val bit = i * 5 + j
+            sum * 2 + (hash[bit / 8].toInt() shr (7 - bit % 8) and 1)
+        }
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[value]
+    }.chunked(5).joinToString("-") { it.joinToString("") }
+}
+
+/** What the owner allowed for this one run. It cannot be widened or restarted. */
+internal class RemoteGrant(allowed: Set<Capability>, private val limitMillis: Long?, private val elapsedMillis: () -> Long) {
+    private val allowed = allowed.toSet()
+    private val started = elapsedMillis()
+    @Volatile private var stopped = false
+
+    fun active(): Boolean = !stopped && (limitMillis == null || elapsedMillis() - started in 0 until limitMillis)
+    fun permits(capability: Capability) = active() && capability in allowed
+    fun stop() { stopped = true }
+}
+
+/** The phone always calls the hub. Nothing listens on the phone. */
+internal interface HubConnection {
+    class Question(val id: String, val read: String)
+    class NotApproved : IOException()
+    class WrongHub : IOException()
+    /** Waits for the next question. Null means there was none this time. */
+    fun next(): Question?
+    fun answer(id: String, status: String, text: String)
+    fun close()
+}
+
+/** Asks the hub for questions and answers only what the grant permits at that moment. */
+internal class RemoteAgent(
+    private val hub: HubConnection,
+    private val grant: RemoteGrant,
+    private val read: (Capability) -> String,
+    private val report: (State) -> Unit,
+    private val answered: (Capability) -> Unit,
+    private val pause: (Long) -> Unit,
+) {
+    enum class State { CALLING, CONNECTED, NOT_APPROVED, UNREACHABLE, WRONG_HUB }
+
+    fun run() {
+        var wait = FIRST_WAIT
+        while (grant.active()) {
+            try {
+                val question = hub.next()
+                if (!grant.active()) break
+                report(State.CONNECTED)
+                wait = FIRST_WAIT
+                if (question != null) serve(question) else pause(BETWEEN_CALLS)
+            } catch (_: HubConnection.WrongHub) {
+                report(State.WRONG_HUB)
+                break
+            } catch (_: HubConnection.NotApproved) {
+                report(State.NOT_APPROVED)
+                pause(APPROVAL_WAIT)
+            } catch (_: IOException) {
+                if (!grant.active()) break
+                report(State.UNREACHABLE)
+                pause(wait)
+                wait = (wait * 2).coerceAtMost(LONGEST_WAIT)
+            }
+        }
+        hub.close()
+    }
+
+    private fun serve(question: HubConnection.Question) {
+        val capability = READS[question.read]
+        if (capability == null || !grant.permits(capability)) {
+            hub.answer(question.id, "denied", "")
+            return
+        }
+        val text = try { read(capability) } catch (_: RuntimeException) { null }
+        // The owner may have stopped while this was being read.
+        if (!grant.permits(capability)) return
+        if (text != null) answered(capability)
+        hub.answer(question.id, if (text == null) "failed" else "ok", text.orEmpty())
+    }
+
+    companion object {
+        val READS = mapOf("battery" to Capability.BATTERY_STATUS, "storage" to Capability.STORAGE_SUMMARY,
+            "device" to Capability.DEVICE_INFO, "background" to Capability.BACKGROUND_LIMITS)
+        const val BETWEEN_CALLS = 250L
+        const val APPROVAL_WAIT = 5_000L
+        const val FIRST_WAIT = 5_000L
+        const val LONGEST_WAIT = 60_000L
+    }
+}

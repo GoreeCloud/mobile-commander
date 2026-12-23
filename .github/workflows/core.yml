@@ -17,3 +17,9 @@ jobs:
         run: sh scripts/test-core.sh
       - name: Test Android report validation
         run: python3 -B scripts/test_android_reports.py
+      - name: Test the hub
+        working-directory: hub
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race -count=1 -timeout 120s ./...
