@@ -1,8 +1,8 @@
 # Implemented features
 
-**Internal revision:** rev.14
+**Internal revision:** rev.15
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T18:17:10+00:00
+**Last edited:** 2026-12-23T18:50:06+00:00
 **Status:** Development candidate; no release
 
 Development candidate: pure local diagnostic policy for three enumerated read-only capabilities; immutable grant scope, explicit device/principal binding, half-open expiry interval, revocation and local stop. Local deterministic JVM tests cover positive and denial cases. The pure core itself performs no diagnostic collection, network, authentication, grant storage, replay defense or live integration. No release or physical-device evidence. Maintain exact revision, platform, test and deployment evidence when available. Stable Release Readiness: not assessable.
@@ -35,4 +35,4 @@ These tests simulate Android. The Android emulator workflow adds the real file p
 - **Background limits:** five Android readings under the same short approval, tested on simulated Android 11, 16 and 17. Real phones can differ by manufacturer.
 - **Agent rules:** tested logic only. No service, connection or pairing exists.
 
-- **Optional screenshots:** blocked by default, allowed by one remembered switch. A stored value that cannot be read counts as blocked.
+- **Screenshot choices:** block, allow until leaving, or always allow, plus the recent apps picture on Android 13 or later. Blocked by default. A stored choice that cannot be read counts as blocked, and a temporary one is never stored.

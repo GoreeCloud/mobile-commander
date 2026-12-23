@@ -164,8 +164,13 @@ def run():
     find("Diagnostic access")
     passed("setup finishes")
 
-    tap("Allow screenshots")
-    require(visible_share() > 0.5, "screenshots work once allowed")
+    tap("Allow until I leave")
+    require(visible_share() > 0.5, "screenshots work while temporarily allowed")
+    key("KEYCODE_HOME")
+    start()
+    require(visible_share() < 0.01, "a temporary choice ends on leaving")
+    tap("Always allow")
+    require(visible_share() > 0.5, "screenshots work once always allowed")
     capture("light")
 
     read("Battery level and charging", "Available storage",
@@ -233,8 +238,8 @@ def run():
         find(text)
     passed("everything stays reachable at double text size in dark mode")
     capture("dark-large-text")
-    tap("Allow screenshots")
-    require(visible_share() < 0.01, "turning the choice off blocks screenshots again")
+    tap("Block")
+    require(visible_share() < 0.01, "choosing Block blocks screenshots again")
     adb("shell", "settings", "put", "system", "font_scale", "1.0")
 
     key("KEYCODE_HOME")

@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private var generation by mutableIntStateOf(0)
     private val selected = mutableStateListOf<Capability>()
     private lateinit var guidancePreferences: SharedPreferences
+    private lateinit var screenPrivacy: ScreenPrivacy
     private var guidance by mutableStateOf(GuidanceProgress.restore(null, null))
     private var replayStep by mutableStateOf<Int?>(null)
     private var fileAccess by mutableStateOf(LocalFileAccess.initial())
@@ -103,7 +104,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val screenPrivacy = ScreenPrivacy(window, getSharedPreferences("screen_privacy_v1", MODE_PRIVATE))
+        screenPrivacy = ScreenPrivacy(this, getSharedPreferences("screen_privacy_v1", MODE_PRIVATE),
+            restored = ScreenshotMode.UNTIL_LEAVING.takeIf { savedInstanceState?.getBoolean(TEMPORARY_SCREENSHOTS) == true })
         enableEdgeToEdge()
         guidancePreferences = getSharedPreferences("local_guidance_v1", MODE_PRIVATE)
         val stored = guidancePreferences.all
@@ -328,6 +330,18 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        if (!isChangingConfigurations) screenPrivacy.onLeft()
+        super.onStop()
+    }
+
+    /** Turning the phone is not leaving, so only then does a temporary choice carry over. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(TEMPORARY_SCREENSHOTS,
+            isChangingConfigurations && screenPrivacy.mode == ScreenshotMode.UNTIL_LEAVING)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         windowFocused = hasFocus
@@ -354,6 +368,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val TEMPORARY_SCREENSHOTS = "temporary_screenshots"
         private const val PICKER_SETTLE_MILLIS = 1_000L
         private const val FOCUS_RECHECK_MILLIS = 500L
         private const val PROJECT_PAGE = "https://github.com/GoreeCloud/mobile-commander"
