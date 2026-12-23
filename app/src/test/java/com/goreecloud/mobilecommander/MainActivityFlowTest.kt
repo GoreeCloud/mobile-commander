@@ -45,7 +45,7 @@ class MainActivityFlowTest {
 
     private val keys = FakeKeys()
 
-    @Before fun fakeKeys() { RemoteAccess.keys = keys }
+    @Before fun fakeKeys() { RemoteAccess.startOver(keys) }
 
     @After fun close() {
         RemoteAccess.unpair(context)
@@ -128,7 +128,8 @@ class MainActivityFlowTest {
     @Test fun remoteAccessEndsByItselfAfterAnHour() {
         launch(setupDone = true)
         val service = turnOn()
-        ShadowSystemClock.advanceBy(Duration.ofMillis(RemoteAccessService.LIMIT_MILLIS - 1_000))
+        // Sleeping counts toward the owner's hour but must not end access as if the service had died.
+        ShadowSystemClock.simulateDeepSleep(Duration.ofMillis(RemoteAccessService.LIMIT_MILLIS - 1_000))
         ShadowLooper.idleMainLooper()
         shown("Turn off remote access")
         ShadowSystemClock.advanceBy(Duration.ofSeconds(10))

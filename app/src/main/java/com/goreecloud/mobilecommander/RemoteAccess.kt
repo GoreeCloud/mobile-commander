@@ -57,7 +57,7 @@ internal object RemoteAccess {
     var lastRead by mutableStateOf<LastRead?>(null)
         internal set
     var keys: RemoteKeys = AndroidRemoteKeys()
-        internal set
+        private set
     internal var runtime: Runtime? = null
     internal var pending: AgentLifecycle.Attempt? = null
         private set
@@ -98,14 +98,23 @@ internal object RemoteAccess {
 
     // Time spent asleep is not counted here: nothing can run or answer while the phone sleeps.
     // The owner's time limit does count it, see RemoteGrant.
-    private val boundary by lazy { AgentServiceBoundary(SystemClock::uptimeMillis, platform) }
+    private var boundary = newBoundary()
+    private fun newBoundary() = lazy { AgentServiceBoundary(SystemClock::uptimeMillis, platform) }
+
+    /** For tests: a new process, with different key storage. */
+    internal fun startOver(keys: RemoteKeys) {
+        this.keys = keys
+        runtime = null
+        pending = null
+        boundary = newBoundary()
+    }
 
     fun start(context: Context): Boolean {
         app = context.applicationContext
         end = End.NONE
         lastRead = null
-        boundary.poll()
-        val started = boundary.ownerStart() == AgentServiceBoundary.StartResult.DISPATCH_REQUESTED
+        boundary.value.poll()
+        val started = boundary.value.ownerStart() == AgentServiceBoundary.StartResult.DISPATCH_REQUESTED
         phase = if (started) Phase.CALLING else Phase.OFF
         if (!started) end = End.REFUSED
         return started
@@ -114,15 +123,15 @@ internal object RemoteAccess {
     fun stop(why: End = End.OWNER) {
         if (runtime == null && pending == null) return
         end = why
-        boundary.ownerStop()
-        boundary.poll()
+        boundary.value.ownerStop()
+        boundary.value.poll()
         phase = Phase.OFF
     }
 
     /** Called by the service. False means it must not keep running. */
     fun stillWanted(): Boolean {
-        boundary.poll()
-        if (boundary.currentStatus().currentLifecycleLease) return true
+        boundary.value.poll()
+        if (boundary.value.currentStatus().currentLifecycleLease) return true
         if (end == End.NONE) end = End.FAILED
         phase = Phase.OFF
         return false

@@ -42,7 +42,7 @@ internal class AndroidRemoteKeys : RemoteKeys {
     }
 
     override fun publicKey(): ByteArray? = store().getCertificate(ALIAS)?.publicKey?.encoded
-    override fun delete() { store().deleteEntry(ALIAS) }
+    override fun delete() { store().run { if (containsAlias(ALIAS)) deleteEntry(ALIAS) } }
 
     override fun connect(hub: RemoteHub): HubConnection {
         val mine = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store(), null) }

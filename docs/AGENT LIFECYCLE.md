@@ -1,11 +1,11 @@
 # Agent lifecycle rules
 
-**Internal revision:** rev.1
+**Internal revision:** rev.2
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T09:34:01+00:00
-**Status:** Tested rules only. There is no agent service, connection or pairing in the app.
+**Last edited:** 2026-12-23T19:54:59+00:00
+**Status:** Used by [remote access](REMOTE%20ACCESS.md).
 
-These rules decide when a future agent may start, keep running and stop. They were written on December 10, 2026 and recovered from an unpublished local patch on December 23. Nothing calls `AgentLifecycle` or `AgentServiceBoundary` yet. The **Background limits** reading uses only `AgentReadiness.observe`.
+These rules decide when remote access may start, keep running and stop. They were written on December 10, 2026 and recovered from an unpublished local patch on December 23. `RemoteAccess` connects them to `RemoteAccessService`. The **Background limits** reading uses only `AgentReadiness.observe`.
 
 | Part | What it does |
 | --- | --- |
@@ -25,6 +25,12 @@ These rules decide when a future agent may start, keep running and stop. They we
 
 References: [service types](https://developer.android.com/develop/background-work/services/fgs/service-types), [when the user stops a service](https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping).
 
+## How the service applies them
+
+- The lifecycle clock leaves out time the phone spends asleep, because nothing can run or answer then. Otherwise every sleep would look like a dead service. The owner's one-hour limit does count sleep.
+- Being offline is normal for a phone, so it is shown and retried. A dead connection thread, or a hub that cannot prove itself, ends remote access.
+- The type is `specialUse`: no other Android type describes answering an owner's own hub, and the ones with time limits are for moving data.
+
 ## Left out on purpose
 
-The same local patch had a pairing test with its own message format, and a disposable key check. Pairing belongs to GoreeCloud Identity and Mesh, so that format is not published here. The key check has an unresolved cleanup problem after an interruption.
+The same local patch had a pairing test with its own message format, and a disposable key check. Pairing belongs to GoreeCloud Identity and Mesh, so that format is not published here. Remote access uses standard TLS certificates instead. The key check has an unresolved cleanup problem after an interruption.

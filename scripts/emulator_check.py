@@ -15,6 +15,7 @@ APK = pathlib.Path("app/build/outputs/apk/debug/app-debug.apk")
 FILE, FILE_BODY = "commander-check.txt", b"synthetic check file\n"
 HUB = pathlib.Path(os.environ["RUNNER_TEMP"]) / "mc-hub"
 checks = []
+viewed = {}  # everything the last search saw, to explain a failure
 
 
 def adb(*args, binary=False, ok=True):
@@ -70,6 +71,7 @@ def find(text, prefix=False, required=True, seconds=0):
         hit = find(text, prefix, required=False)
         if hit:
             return hit
+    viewed.clear()
     for up in (True, False):
         last = None
         for _ in range(30):
@@ -78,6 +80,7 @@ def find(text, prefix=False, required=True, seconds=0):
             if hit and HEIGHT * 0.06 < hit[2] < HEIGHT * 0.96:
                 return hit
             seen = [(n.get("text"), n.get("bounds")) for n in items]
+            viewed.update(dict.fromkeys(n.get("text") for n in items if n.get("text")))
             if seen == last:
                 break
             last = seen
@@ -171,6 +174,7 @@ def run():
     tap("Continue"); tap("Continue"); tap("Open diagnostics")
     find("Diagnostic access")
     passed("setup finishes")
+    remote_check.check(sys.modules[__name__], str(HUB))
 
     tap("Allow until I leave")
     require(visible_share() > 0.5, "screenshots work while temporarily allowed")
@@ -217,8 +221,6 @@ def run():
     require(find(f"Size: {len(FILE_BODY)} B", prefix=True), "chosen file shows its name, type and size")
     tap("Stop all local inspections")
     require(absent("Choose a file", f"Name: {FILE}"), "stopping clears the file")
-
-    remote_check.check(sys.modules[__name__], str(HUB))
 
     tap("Report a problem")
     tap("Summary (required)")
@@ -328,6 +330,7 @@ if __name__ == "__main__":
         failure = f"{type(error).__name__}: {error}"
         (OUT / "failure.xml").write_bytes(adb("exec-out", "cat", "/sdcard/ui.xml", binary=True, ok=False))
         (OUT / "failure-log.txt").write_text(adb("logcat", "-d", "-t", "400", ok=False))
+        print("viewed:", list(viewed))
         print("resumed:", resumed())
         print("screen:", [n.get("text") or n.get("content-desc") for n in nodes() if n.get("text") or n.get("content-desc")])
     report = {"android_api": int(adb("shell", "getprop", "ro.build.version.sdk")), "apk_sha256": digest,
