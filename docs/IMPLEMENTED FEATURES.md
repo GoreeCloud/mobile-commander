@@ -1,8 +1,8 @@
 # Implemented features
 
-**Internal revision:** rev.9
+**Internal revision:** rev.10
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T09:26:22+00:00
+**Last edited:** 2026-12-23T09:55:31+00:00
 **Status:** Development candidate; no release
 
 Development candidate: pure local diagnostic policy for three enumerated read-only capabilities; immutable grant scope, explicit device/principal binding, half-open expiry interval, revocation and local stop. Local deterministic JVM tests cover positive and denial cases. The pure core itself performs no diagnostic collection, network, authentication, grant storage, replay defense or live integration. No release or physical-device evidence. Maintain exact revision, platform, test and deployment evidence when available. Stable Release Readiness: not assessable.
@@ -30,3 +30,5 @@ Final local verification: 27 core policy, 31 Android JVM and 11 report-verifier 
 - **Tested on simulated Android 11, 16 and 17:** setup never grants access; approval, results and file inspection end on stop, pause, focus loss or restart; approval expires on screen after 60 seconds; every control has a name and a 48 dp touch area, also at double text size.
 
 These tests simulate Android. Real picker behavior, screen readers, secure-window capture, battery use and visual quality still need an emulator and a phone.
+
+- **Official icon:** "Command, approved", with adaptive and themed versions. A test checks that the package uses it.

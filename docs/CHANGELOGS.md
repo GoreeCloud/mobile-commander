@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.11
+**Internal revision:** rev.12
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T09:26:22+00:00
+**Last edited:** 2026-12-23T09:55:31+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -49,3 +49,5 @@ Final local verification: 27 core policy, 31 Android JVM and 11 report-verifier 
 Issue found and fixed: the first touch-size check failed because it measured a control that had scrolled partly out of view. The app was correct. The check now uses a screen tall enough to show every control and also requires the full 48 dp touch area.
 
 Rollback: revert the pull request commits. No stored data changed.
+
+- Added the official icon, "Command, approved", which the founder chose on December 23. It has Android adaptive and themed versions, copied from GoreeCloud/brand-assets `products/mobile-commander`. The temporary icon is gone.
