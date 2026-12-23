@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.ColorDrawable
 import android.view.WindowManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -175,6 +177,13 @@ class MainActivityFlowTest {
         assertTrue("unexpected permissions: $requested", requested.all { it.startsWith(context.packageName) })
         assertTrue(info.services.isNullOrEmpty())
         assertTrue(info.receivers.isNullOrEmpty())
+    }
+
+    @Test fun packageUsesTheApprovedAdaptiveIcon() {
+        val icon = context.packageManager.getApplicationIcon(context.packageName) as AdaptiveIconDrawable
+        assertEquals(0xFF0E4A54.toInt(), (icon.background as ColorDrawable).color)
+        assertNotNull(icon.foreground)
+        if (android.os.Build.VERSION.SDK_INT >= 33) assertNotNull(icon.monochrome)
     }
 
     /** A tall screen keeps every control unclipped, so its measured touch area is the real one. */
