@@ -23,7 +23,7 @@ import kotlin.concurrent.thread
  * Runs only while the owner has remote access on. It never starts by itself, is never
  * restarted by Android, and opens no port: the phone calls the hub.
  */
-class RemoteAccessService : Service(), RemoteAccess.Runtime {
+internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
     private val main = Handler(Looper.getMainLooper())
     private var grant: RemoteGrant? = null
     private var hub: HubConnection? = null
