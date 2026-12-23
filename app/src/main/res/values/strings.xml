@@ -51,10 +51,12 @@
     <string name="about_limits">No network access, background service, pairing, screen capture, privileged access or stored approvals.</string>
     <string name="support_version">Version %1$s</string>
     <string name="support_project">Open the project page</string>
+    <string name="support_security">Report a security weakness privately</string>
+    <string name="support_security_detail">Found a way around a protection? Only the maintainers see a private report. It opens on GitHub and needs a GitHub account.</string>
     <string name="support_project_unavailable">No app on this device can open web pages.</string>
     <string name="report_open">Report a problem</string>
     <string name="report_heading">Report a problem</string>
-    <string name="report_boundary">Mobile Commander has no network access, so it cannot send this itself. Android opens the app you choose, and you decide whether to send it. Leave out passwords, personal details and security weaknesses.</string>
+    <string name="report_boundary">Mobile Commander has no network access, so it cannot send this itself. Android opens the app you choose, and you decide whether to send it. Leave out passwords and personal details. For a security weakness, use the private report instead.</string>
     <string name="report_summary">Summary (required)</string>
     <string name="report_details">What happened? (required)</string>
     <string name="report_steps">Steps to repeat it</string>

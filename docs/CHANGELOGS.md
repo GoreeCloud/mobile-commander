@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.14
+**Internal revision:** rev.15
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T10:47:54+00:00
+**Last edited:** 2026-12-23T11:20:29+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -65,3 +65,8 @@ Rollback: revert the pull request. No stored data changed.
 - Added a hosted check that uses the installed app on Android 11 and 16. The app itself did not change.
 - Android 11 refuses a screenshot of the app; Android 16 returns a black one. Both count as blocked, and the check also proves that other screens can be captured.
 - Android 11's file picker ignores the test tool's taps, so the check sends a hardware touch there.
+
+## 2026-12-23: private security reports, not released
+
+- Turned on GitHub's private vulnerability reporting for this repository. Added `SECURITY.md` and a link in Support and guidance. The link carries nothing about the device.
+- `main` now requires the hosted Android build as well as the core check.

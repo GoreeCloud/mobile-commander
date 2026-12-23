@@ -1,8 +1,8 @@
 # Implemented features
 
-**Internal revision:** rev.12
+**Internal revision:** rev.13
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T10:47:54+00:00
+**Last edited:** 2026-12-23T11:20:29+00:00
 **Status:** Development candidate; no release
 
 Development candidate: pure local diagnostic policy for three enumerated read-only capabilities; immutable grant scope, explicit device/principal binding, half-open expiry interval, revocation and local stop. Local deterministic JVM tests cover positive and denial cases. The pure core itself performs no diagnostic collection, network, authentication, grant storage, replay defense or live integration. No release or physical-device evidence. Maintain exact revision, platform, test and deployment evidence when available. Stable Release Readiness: not assessable.
@@ -25,7 +25,7 @@ Final local verification: 27 core policy, 31 Android JVM and 11 report-verifier 
 
 ## Since 0.1.0-dev.2
 
-- **Support and problem reports:** version display, project link, and an owner-written report with a full preview and explicit sharing. Private vulnerability reporting is not set up yet, so the form asks people to leave security weaknesses out.
+- **Support and problem reports:** version display, project link, and an owner-written report with a full preview and explicit sharing. Security weaknesses have their own link to GitHub's private report form.
 - **Backup exclusions:** all nine Android storage domains are excluded from cloud backup and device transfer.
 - **Tested on simulated Android 11, 16 and 17:** setup never grants access; approval, results and file inspection end on stop, pause, focus loss or restart; approval expires on screen after 60 seconds; every control has a name and a 48 dp touch area, also at double text size.
 

@@ -16,24 +16,28 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
- * Support area. [share] and [openProject] return whether Android could open something;
- * neither result says that a report was delivered.
+ * Support area. [share], [openProject] and [openSecurity] return whether Android could open something;
+ * no result says that a report was delivered.
  */
 @Composable
 internal fun SupportSection(version: String, environment: String, tipsDismissed: Boolean,
                             replaySetup: () -> Unit, replayTips: () -> Unit,
-                            share: (String) -> Boolean, openProject: () -> Boolean) {
+                            share: (String) -> Boolean, openProject: () -> Boolean, openSecurity: () -> Boolean) {
     var reporting by rememberSaveable { mutableStateOf(false) }
-    var projectUnavailable by rememberSaveable { mutableStateOf(false) }
+    var webUnavailable by rememberSaveable { mutableStateOf(false) }
     Text(stringResource(R.string.guide_support), style = MaterialTheme.typography.titleLarge,
         modifier = Modifier.semantics { heading() })
     Text(stringResource(R.string.support_version, version), style = MaterialTheme.typography.bodyMedium)
     TextButton(onClick = replaySetup) { Text(stringResource(R.string.guide_replay)) }
     if (tipsDismissed) TextButton(onClick = replayTips) { Text(stringResource(R.string.tip_replay)) }
-    TextButton(onClick = { projectUnavailable = !openProject() }) {
+    TextButton(onClick = { webUnavailable = !openProject() }) {
         Text(stringResource(R.string.support_project))
     }
-    if (projectUnavailable) Text(stringResource(R.string.support_project_unavailable),
+    Text(stringResource(R.string.support_security_detail), style = MaterialTheme.typography.bodyMedium)
+    TextButton(onClick = { webUnavailable = !openSecurity() }) {
+        Text(stringResource(R.string.support_security))
+    }
+    if (webUnavailable) Text(stringResource(R.string.support_project_unavailable),
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     if (reporting) ProblemReportForm(environment, share) { reporting = false }
     else TextButton(onClick = { reporting = true }) { Text(stringResource(R.string.report_open)) }
