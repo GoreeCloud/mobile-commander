@@ -132,6 +132,52 @@ class MainActivityFlowTest {
         absent("Choose a file")
     }
 
+    /** The order a real phone sent: result, resume, focus, a 20 ms loss of focus, focus. */
+    @Test fun briefFocusLossAfterThePickerKeepsTheFile() {
+        val activity = returnFromPicker()
+        activity.onActivity { it.onWindowFocusChanged(true); it.onWindowFocusChanged(false) }
+        advance(20)
+        activity.onActivity { it.onWindowFocusChanged(true) }
+        advance(2_000)
+        shown("One file selected")
+        activity.onActivity { it.onWindowFocusChanged(false) }
+        absent("Choose a file")
+    }
+
+    @Test fun lastingFocusLossAfterThePickerEndsFileAccess() {
+        val activity = returnFromPicker()
+        activity.onActivity { it.onWindowFocusChanged(false) }
+        advance(600)
+        absent("Choose a file")
+        absent("One file selected")
+    }
+
+    @Test fun leavingRightAfterThePickerEndsFileAccessAtOnce() {
+        val activity = returnFromPicker()
+        activity.moveToState(Lifecycle.State.STARTED)
+        activity.moveToState(Lifecycle.State.RESUMED)
+        absent("Choose a file")
+        absent("One file selected")
+    }
+
+    private fun returnFromPicker(): ActivityScenario<MainActivity> {
+        val activity = launch(setupDone = true)
+        press("Allow local file inspection")
+        press("Choose a file")
+        activity.onActivity {
+            val request = shadowOf(it).nextStartedActivityForResult
+            shadowOf(it).receiveResult(request.intent, android.app.Activity.RESULT_OK,
+                Intent().setData(android.net.Uri.parse("content://synthetic/file")))
+        }
+        shown("One file selected")
+        return activity
+    }
+
+    private fun advance(millis: Long) {
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+        compose.waitForIdle()
+    }
+
     @Test fun reportIsSharedOnlyWhenAskedAndMatchesThePreview() {
         launch(setupDone = true)
         val app = shadowOf(context as android.app.Application)
