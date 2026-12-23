@@ -124,6 +124,15 @@ def visible_share():
     return lit / total
 
 
+def capture(name):
+    """Keep pictures of the app itself for a visual check, from the top of the page down."""
+    for _ in range(12):
+        swipe(up=False)
+    for page in range(1, 7):
+        (OUT / f"app-{name}-{page}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+        swipe(up=True)
+
+
 def read(*names):
     for name in names:
         tap(name)
@@ -154,6 +163,10 @@ def run():
     tap("Continue"); tap("Continue"); tap("Open diagnostics")
     find("Diagnostic access")
     passed("setup finishes")
+
+    tap("Allow screenshots")
+    require(visible_share() > 0.5, "screenshots work once allowed")
+    capture("light")
 
     read("Battery level and charging", "Available storage",
          "Android version, model, memory and available processors", "Background limits")
@@ -208,6 +221,9 @@ def run():
     passed("the app does not claim a report was sent")
 
     adb("shell", "am", "force-stop", PKG)
+    start()
+    require(visible_share() > 0.5, "the screenshot choice is remembered")
+    adb("shell", "am", "force-stop", PKG)
     adb("shell", "settings", "put", "system", "font_scale", "2.0")
     adb("shell", "cmd", "uimode", "night", "yes")
     start()
@@ -216,6 +232,9 @@ def run():
     for text in ("Stop and clear", "Allow local file inspection", "Report a problem"):
         find(text)
     passed("everything stays reachable at double text size in dark mode")
+    capture("dark-large-text")
+    tap("Allow screenshots")
+    require(visible_share() < 0.01, "turning the choice off blocks screenshots again")
     adb("shell", "settings", "put", "system", "font_scale", "1.0")
 
     key("KEYCODE_HOME")

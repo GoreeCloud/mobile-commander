@@ -217,6 +217,33 @@ class MainActivityFlowTest {
         }
     }
 
+    @Test fun screenshotsAreAChoiceThatIsRemembered() {
+        val activity = launch(setupDone = true)
+        assertTrue(activity.secure())
+        press("Allow screenshots")
+        assertFalse(activity.secure())
+        absent("Read selected")
+        compose.onNodeWithText("Approve local inspection").performScrollTo().assertIsNotEnabled()
+        activity.recreate()
+        assertFalse(activity.secure())
+        press("Allow screenshots")
+        assertTrue(activity.secure())
+        activity.recreate()
+        assertTrue(activity.secure())
+    }
+
+    @Test fun unreadableScreenshotChoiceStaysBlocked() {
+        context.getSharedPreferences("screen_privacy_v1", Context.MODE_PRIVATE)
+            .edit().putString("allow_screenshots", "true").commit()
+        assertTrue(launch(setupDone = true).secure())
+    }
+
+    private fun ActivityScenario<MainActivity>.secure(): Boolean {
+        var secure = false
+        onActivity { secure = it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 }
+        return secure
+    }
+
     @Test fun windowIsSecureAndManifestStaysLocal() {
         launch(setupDone = true).onActivity {
             assertNotEquals(0, it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
