@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.13
+**Internal revision:** rev.14
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T09:56:02+00:00
+**Last edited:** 2026-12-23T10:47:54+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -59,3 +59,9 @@ Rollback: revert the pull request commits. No stored data changed.
 - Left out that patch's pairing message format and disposable key check. The reasons are in `docs/AGENT LIFECYCLE.md`.
 
 Rollback: revert the pull request. No stored data changed.
+
+## 2026-12-23: emulator check, not released
+
+- Added a hosted check that uses the installed app on Android 11 and 16. The app itself did not change.
+- Android 11 refuses a screenshot of the app; Android 16 returns a black one. Both count as blocked, and the check also proves that other screens can be captured.
+- Android 11's file picker ignores the test tool's taps, so the check sends a hardware touch there.
