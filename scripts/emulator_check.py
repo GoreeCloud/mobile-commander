@@ -246,22 +246,20 @@ def hide_keyboard():
 
 
 def pick_file():
-    for attempt in range(3):
+    """Tap the made-up file until the picker has really closed."""
+    for _ in range(6):
         time.sleep(2)
-        hit = match(nodes(), FILE)
-        if hit:
-            break
-        roots = match(nodes(), "Show roots")
-        if roots:
-            adb("shell", "input", "tap", str(roots[1]), str(roots[2]))
-            time.sleep(2)
-            downloads = match(nodes(), "Downloads")
-            if downloads:
-                adb("shell", "input", "tap", str(downloads[1]), str(downloads[2]))
-    if not hit:
-        raise AssertionError("synthetic file not offered by the picker")
-    adb("shell", "input", "tap", str(hit[1]), str(hit[2]))
+        if PKG in resumed():
+            return
+        items = nodes()
+        for target in (FILE, "Downloads", "Show roots"):
+            hit = match(items, target)
+            if hit:
+                adb("shell", "input", "tap", str(hit[1]), str(hit[2]))
+                break
     time.sleep(2)
+    if PKG not in resumed():
+        raise AssertionError("the picker did not return the file")
 
 
 if __name__ == "__main__":
