@@ -14,7 +14,7 @@ import java.util.Set;
 public final class DiagnosticPolicy {
     private DiagnosticPolicy() {}
 
-    public enum Capability { BATTERY_STATUS, STORAGE_SUMMARY, DEVICE_INFO }
+    public enum Capability { BATTERY_STATUS, STORAGE_SUMMARY, DEVICE_INFO, BACKGROUND_LIMITS }
     public enum Decision {
         ALLOW, INVALID_REQUEST, DEVICE_MISMATCH, PRINCIPAL_MISMATCH,
         GRANT_REVOKED, NOT_YET_VALID, EXPIRED, SCOPE_DENIED, LOCAL_ACCESS_DISABLED

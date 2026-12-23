@@ -25,9 +25,31 @@ internal class LocalDiagnostics(private val context: Context) {
                 format(capacity.available), format(capacity.total), format(capacity.unavailable))
         }
         Capability.DEVICE_INFO -> deviceSummary()
+        Capability.BACKGROUND_LIMITS -> backgroundSummary()
     }
 
     private fun format(bytes: Long) = Formatter.formatFileSize(context, bytes)
+
+    /** Each line is one Android setting right now, not a promise that anything can keep running. */
+    private fun backgroundSummary(): String =
+        AgentReadiness.observe(AndroidAgentReadiness(context).read()).joinToString("\n") {
+            context.getString(R.string.background_line,
+                context.getString(backgroundLabel(it.indicator)), context.getString(factLabel(it.fact)))
+        }
+
+    private fun backgroundLabel(indicator: AgentReadiness.Indicator) = when (indicator) {
+        AgentReadiness.Indicator.NOTIFICATIONS_ENABLED -> R.string.background_notifications
+        AgentReadiness.Indicator.BACKGROUND_RESTRICTED -> R.string.background_restricted
+        AgentReadiness.Indicator.BATTERY_SAVER -> R.string.background_saver
+        AgentReadiness.Indicator.BATTERY_OPTIMIZATION_EXEMPT -> R.string.background_unrestricted_battery
+        AgentReadiness.Indicator.LOW_POWER_STANDBY -> R.string.background_standby
+    }
+
+    private fun factLabel(fact: AgentReadiness.Fact) = when (fact) {
+        AgentReadiness.Fact.YES -> R.string.fact_yes
+        AgentReadiness.Fact.NO -> R.string.fact_no
+        AgentReadiness.Fact.UNKNOWN -> R.string.fact_unknown
+    }
 
     private fun deviceSummary(): String {
         val unknown = context.getString(R.string.capacity_unavailable)

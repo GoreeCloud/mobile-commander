@@ -30,7 +30,7 @@ class ReportVerificationTest(unittest.TestCase):
             ET.ElementTree(root).write(self.reports / f"TEST-{name}.xml")
 
     def test_valid_reports(self):
-        self.assertEqual(75, verify(self.build)["android_unit_tests"])
+        self.assertEqual(88, verify(self.build)["android_unit_tests"])
 
     def test_missing_suite(self):
         next(self.reports.glob("TEST-*.xml")).unlink()
@@ -99,7 +99,7 @@ class ReportVerificationTest(unittest.TestCase):
         paths = [*self.reports.glob("TEST-*.xml"), self.lint, self.apk]
         for path in paths:
             os.utime(path, ns=(start, start))
-        self.assertEqual(75, verify(self.build, start)["android_unit_tests"])
+        self.assertEqual(88, verify(self.build, start)["android_unit_tests"])
         for path in paths:
             with self.subTest(path=path.name):
                 os.utime(path, ns=(start - 1, start - 1))

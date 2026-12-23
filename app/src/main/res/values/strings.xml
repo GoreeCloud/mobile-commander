@@ -2,7 +2,7 @@
     <string name="app_name">Mobile Commander</string>
     <string name="guide_step">SETUP · Step %1$d of %2$d</string>
     <string name="guide_welcome">Your device, your control</string>
-    <string name="guide_welcome_detail">Inspect battery, storage, Android version, device model, memory and processor availability directly on this device. This preview works offline and does not connect to remote clients.</string>
+    <string name="guide_welcome_detail">Inspect battery, storage, Android version, device model, memory, processors and background limits directly on this device. This preview works offline and does not connect to remote clients.</string>
     <string name="guide_privacy">Private by design</string>
     <string name="guide_privacy_detail">Nothing is shared or uploaded. Every inspection requires a separate approval. Access expires after 60 seconds or when the app loses focus. Results are cleared when the session ends.</string>
     <string name="guide_first_action">Start with an inspection</string>
@@ -67,4 +67,14 @@
     <string name="report_unavailable">No app on this device can share text. Your report is still here.</string>
     <string name="report_discard">Discard report</string>
     <string name="report_environment">Mobile Commander %1$s, Android %2$s (API %3$d)</string>
+    <string name="background_scope">Background limits</string>
+    <string name="background_line">%1$s: %2$s</string>
+    <string name="background_notifications">Notifications allowed for this app</string>
+    <string name="background_restricted">Background use restricted for this app</string>
+    <string name="background_saver">Battery Saver on</string>
+    <string name="background_unrestricted_battery">Unrestricted battery use for this app</string>
+    <string name="background_standby">Low Power Standby on</string>
+    <string name="fact_yes">Yes</string>
+    <string name="fact_no">No</string>
+    <string name="fact_unknown">Android does not say</string>
 </resources>

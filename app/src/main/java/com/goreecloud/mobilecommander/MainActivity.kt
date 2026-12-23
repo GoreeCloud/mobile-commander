@@ -336,6 +336,7 @@ class MainActivity : ComponentActivity() {
         Capability.BATTERY_STATUS -> "Battery level and charging"
         Capability.STORAGE_SUMMARY -> "Available storage"
         Capability.DEVICE_INFO -> getString(R.string.device_info_scope)
+        Capability.BACKGROUND_LIMITS -> getString(R.string.background_scope)
     }
 
     companion object {
