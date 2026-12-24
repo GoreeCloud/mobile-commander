@@ -3,6 +3,7 @@ package com.goreecloud.mobilecommander
 import android.app.Activity
 import android.os.Build
 import android.text.format.DateFormat
+import android.text.format.Formatter
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -130,8 +131,8 @@ private fun Request(page: ApprovalPage.Ready, busy: Boolean, back: () -> Unit, d
         }
         when (val content = page.content) {
             is ApprovalPage.Content.Text -> Lines(content.difference)
-            is ApprovalPage.Content.NotText -> Body { Warning(content.before?.let { stringResource(R.string.change_not_text_edit, it, content.after) }
-                ?: stringResource(R.string.change_not_text_new, content.after)) }
+            is ApprovalPage.Content.NotText -> Body { Warning(content.before?.let { stringResource(R.string.change_not_text_edit, Formatter.formatFileSize(context, it.toLong()), Formatter.formatFileSize(context, content.after.toLong())) }
+                ?: stringResource(R.string.change_not_text_new, Formatter.formatFileSize(context, content.after.toLong()))) }
             ApprovalPage.Content.TooLarge -> Body { Warning(stringResource(R.string.change_too_large)) }
             ApprovalPage.Content.None -> Unit
         }

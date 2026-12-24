@@ -59,8 +59,8 @@
     <string name="change_program">This new file can be run as a program.</string>
     <string name="change_removes_file">This removes the file.</string>
     <string name="change_removes_folder">This removes the folder with everything in it.</string>
-    <string name="change_not_text_edit">This is not text, so it can’t be shown. Size before: %1$d bytes. After: %2$d bytes.</string>
-    <string name="change_not_text_new">This is not text, so it can’t be shown. Size: %1$d bytes.</string>
+    <string name="change_not_text_edit">This is not text, so it can’t be shown. Size before: %1$s. After: %2$s.</string>
+    <string name="change_not_text_new">This is not text, so it can’t be shown. Size: %1$s.</string>
     <string name="change_too_large">This change is too long to check on a phone. You can turn it down here, or decide on the computer.</string>
     <string name="change_checked">This phone checked that these are the exact lines that will change. An undo copy is kept.</string>
     <string name="change_undo">An undo copy is kept on the computer.</string>

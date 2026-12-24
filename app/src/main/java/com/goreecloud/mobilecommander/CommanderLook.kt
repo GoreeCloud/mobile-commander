@@ -228,7 +228,8 @@ internal fun Page(content: @Composable ColumnScope.() -> Unit) {
         }
         // Says that there is more to see, because the floating bar can cover the start of it.
         val hidden = with(LocalDensity.current) { 40.dp.roundToPx() }
-        if (scroll.maxValue != Int.MAX_VALUE && scroll.maxValue - scroll.value > hidden) {
+        val more by remember(scroll, hidden) { derivedStateOf { scroll.maxValue != Int.MAX_VALUE && scroll.maxValue - scroll.value > hidden } }
+        if (more) {
             val scope = rememberCoroutineScope()
             FilledTonalIconButton({ scope.launch { scroll.scrollTo(scroll.value + scroll.viewportSize * 2 / 3) } },
                 Modifier.align(Alignment.BottomEnd).windowInsetsPadding(sides).navigationBarsPadding().padding(end = 12.dp, bottom = 82.dp).size(48.dp)) {
