@@ -8,7 +8,7 @@
 
     <!-- Approvals -->
     <string name="approvals">Approve changes</string>
-    <string name="approvals_off">Off</string>
+    <string name="approvals_off">Not set up</string>
     <string name="approvals_compare">Compare codes</string>
     <string name="approvals_on">On</string>
     <string name="approvals_detail">When an AI wants to change something on your computer, this phone can ask you first.</string>
