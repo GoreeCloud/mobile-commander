@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.19
+**Internal revision:** rev.20
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T19:54:59+00:00
+**Last edited:** 2026-12-24T13:30:35+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -92,3 +92,12 @@ Rollback: revert the pull request. No stored data changed.
 - Added the hub (`hub/`) with a command line and two read-only tools for GoreeCloud Mesh.
 - New permissions: Internet, foreground service (special use) and notifications.
 - Setup, file and report texts no longer say the app has no network access.
+
+## 2026-12-24: 0.1.0-dev.7, not released
+
+- Replaced the single long page with Access, Inspect and Settings, in the design the founder approved. The founder's direction of December 24 bans interfaces that look like prototypes.
+- The top of Access shows the state in words, color and artwork.
+- Fixed wrong advice: on a phone where Android blocked the app's network, it said to check the private network. It now names the setting. New permission: `ACCESS_NETWORK_STATE`, granted without asking.
+- One tap reads the ticked details. They also clear on opening another screen.
+- What the hub may read, and how long access lasts, can change while remote access is on.
+- Choosing a file shows its details at once, and the keyboard closes after pairing.

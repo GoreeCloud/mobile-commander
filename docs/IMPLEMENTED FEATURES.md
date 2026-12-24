@@ -1,8 +1,8 @@
 # Implemented features
 
-**Internal revision:** rev.16
+**Internal revision:** rev.17
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T19:54:59+00:00
+**Last edited:** 2026-12-24T13:30:35+00:00
 **Status:** Development candidate; no release
 
 Development candidate: pure local diagnostic policy for three enumerated read-only capabilities; immutable grant scope, explicit device/principal binding, half-open expiry interval, revocation and local stop. Local deterministic JVM tests cover positive and denial cases. The pure core itself performs no diagnostic collection, network, authentication, grant storage, replay defense or live integration. No release or physical-device evidence. Maintain exact revision, platform, test and deployment evidence when available. Stable Release Readiness: not assessable.
@@ -37,3 +37,12 @@ These tests simulate Android. The Android emulator workflow adds the real file p
 
 - **Screenshot choices:** block, allow until leaving, or always allow, plus the recent apps picture on Android 13 or later. Blocked by default. A stored choice that cannot be read counts as blocked, and a temporary one is never stored.
 - **Read-only remote access:** pairing with a private hub, per-detail choices, a visible notification with a stop button, a one-hour limit, and Mesh tools. The app now asks for Internet, foreground service and notification permissions. Emulators use a real hub; see [Remote access](REMOTE%20ACCESS.md).
+
+## Since 0.1.0-dev.7
+
+- **Finished design:** Access, Inspect and Settings replace the single page, in the look the founder approved on December 24, 2026. Setup, screenshots, the hub page, the file check and reports match it, in light and dark.
+- **One tap to read:** the Read button approves exactly the ticked details for at most 60 seconds. Opening another screen now clears them too.
+- **Changes while remote access is on:** what the hub may read and how long it lasts. The hub cannot change either.
+- **Blocked by Android:** the app notices that Android blocks its network and names the setting. This adds `ACCESS_NETWORK_STATE`, granted without asking.
+
+Tested on simulated Android 11, 16 and 17. The emulator checks compare nothing by themselves: they keep pictures, which a person compares with the drawings. Screen readers and tablets still need a check.

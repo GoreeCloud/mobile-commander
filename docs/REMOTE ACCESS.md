@@ -1,8 +1,8 @@
 # Remote access
 
-**Internal revision:** rev.1
+**Internal revision:** rev.2
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T19:54:59+00:00
+**Last edited:** 2026-12-24T13:30:35+00:00
 **Status:** Development candidate; no release. Read-only.
 
 Remote access lets the owner's own tools read chosen details from the phone: battery, storage space, device details and background limits. It cannot change anything, open files, see the screen or use other apps.
@@ -20,8 +20,8 @@ Build the hub with Go 1.24 or later: `go build -C hub -trimpath -o mc-hub .` It 
 1. On the hub computer, make a folder only you can open, then make the hub for its private address:
    `mkdir -m 700 ~/.mc-hub && mc-hub create ~/.mc-hub 100.64.0.1:8455`
 2. Run it with `mc-hub serve ~/.mc-hub`. Allow the port only from your private network.
-3. Show the pairing code with `mc-hub code ~/.mc-hub`. In the app, under **Remote access**, paste it and tap **Pair with this hub**. The code holds no secret: it is the hub's address and public certificate.
-4. Tick what the hub may read, choose how long, and tap **Turn on remote access**.
+3. Show the pairing code with `mc-hub code ~/.mc-hub`. Copy it on the phone. In the app, open **Access** and tap **Paste and pair**. The code holds no secret: it is the hub's address and public certificate.
+4. Switch on what the hub may read, choose how long it stays on, and tap **Turn on**.
 5. On the hub, `mc-hub waiting ~/.mc-hub` shows a check code. If it matches the one on the phone, approve it: `mc-hub allow ~/.mc-hub CHECK-CODE my-phone`.
 6. Read something: `mc-hub read ~/.mc-hub my-phone battery`.
 
@@ -33,6 +33,7 @@ Build the hub with Go 1.24 or later: `go build -C hub -trimpath -o mc-hub .` It 
 - **Always visible.** A notification with **Turn off remote access** stays while it is on. Without permission to show it, remote access refuses to start.
 - **Ends by itself** after one hour unless the owner chooses **Until I turn it off**. Time asleep counts.
 - **Both sides prove who they are.** The connection is standard TLS 1.3 with a certificate on each side. The app trusts only the paired hub's certificate, never the ones built into Android, and turns itself off if another hub answers. The phone's private key is made in Android's key storage and cannot be exported.
+- **Yours to change at any time.** What the hub may read and how long access lasts can be changed while it is on. A change counts at once. Nothing the hub sends can change either.
 - **Checked every time.** The hub checks the approval on every request. The phone checks the owner's choices before each read and again before sending. Each question has a random number, takes one answer, and only from the phone it was sent to.
 - **Little is kept.** The hub's log has the phone's name, what was asked and whether it worked, never the reading. Text from a phone is limited in size and stripped of control characters.
 - The hub runs only as a normal user, on a private address, from a folder only that user can open.
@@ -40,6 +41,13 @@ Build the hub with Go 1.24 or later: `go build -C hub -trimpath -o mc-hub .` It 
 ## Mesh
 
 `mc-hub mcp ~/.mc-hub` is a Mesh service with two read-only tools, `phone_list` and `phone_read`. The Mesh owner must review and pin them before anyone can use them. Mesh has no way to approve actions yet, so this app offers none.
+
+## When the hub cannot be reached
+
+The app names what it knows:
+
+- **Blocked by Android:** Android does not let this app use the network, so no private network setting can help. On LineageOS, open the app's info, then **Mobile data & Wi-Fi**, and turn on **Allow network access**. The app reconnects by itself. It learns this through Android's `ACCESS_NETWORK_STATE` permission, which is granted without asking and is used for nothing else.
+- **Can't reach your hub:** check that the private network is on and that its rules let the phone reach the hub's port.
 
 ## Not finished
 
