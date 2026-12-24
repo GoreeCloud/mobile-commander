@@ -54,7 +54,7 @@ internal class LocalConsentSession(private val elapsedRealtimeMillis: () -> Long
 
     fun stop() { grant = null; startedAt = 0L; lastObserved = 0L }
 
-    fun read(capability: Capability, collector: (Capability) -> String): String? {
+    fun <T : Any> read(capability: Capability, collector: (Capability) -> T): T? {
         if (check(capability) != Decision.ALLOW) return null
         val active = grant
         val value = collector(capability)
