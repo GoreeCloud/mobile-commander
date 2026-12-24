@@ -135,7 +135,8 @@ class MainActivityFlowTest {
     private fun setUpApprovals(): ServiceController<RemoteAccessService> {
         keys.confirmed = true
         launch(setupDone = true)
-        shadowOf(context as Application).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        // Android grants the second one when the app is installed.
+        shadowOf(context as Application).grantPermissions("android.permission.POST_NOTIFICATIONS", "android.permission.HIDE_OVERLAY_WINDOWS")
         pair()
         press("Approve changes")
         press("Set up approvals")
