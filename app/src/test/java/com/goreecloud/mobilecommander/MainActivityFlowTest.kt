@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
+import android.net.ConnectivityManager
 import android.view.WindowManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -30,7 +31,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowSystemClock
+import java.io.IOException
 import java.time.Duration
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -58,13 +61,14 @@ class MainActivityFlowTest {
         val questions = LinkedBlockingQueue<HubConnection.Question>()
         val answers = LinkedBlockingQueue<String>()
         @Volatile var connections = 0
+        @Volatile var failure: IOException? = null
         override fun create() = "phone".toByteArray().also { public = it }
         override fun publicKey() = public
         override fun delete() { public = null }
         override fun connect(hub: RemoteHub): HubConnection {
             connections++
             return object : HubConnection {
-                override fun hello() = Unit
+                override fun hello() { failure?.let { throw it } }
                 override fun next() = questions.poll(50, TimeUnit.MILLISECONDS)
                 override fun answer(id: String, status: String, text: String) { answers += "$id $status $text" }
                 override fun close() = Unit
@@ -73,9 +77,29 @@ class MainActivityFlowTest {
     }
 
     private fun pair() {
-        compose.onNodeWithText("Pairing code").performScrollTo().performTextInput(RemoteAgentTest.CODE)
+        enterCode(RemoteAgentTest.CODE)
         press("Pair with this hub")
-        shown(RemoteAgentTest.EXPECTED)
+        shown("Off")
+    }
+
+    private fun enterCode(text: String) {
+        compose.onNodeWithContentDescription("Enter the pairing code here").performScrollTo().performTextInput(text)
+    }
+
+    /** The work happens on another thread, so look again for a few seconds. */
+    private fun eventually(text: String) {
+        val end = System.nanoTime() + 5_000_000_000
+        while (compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() && System.nanoTime() < end) {
+            Thread.sleep(20)
+            ShadowLooper.idleMainLooper()
+        }
+        shown(text)
+    }
+
+    private fun androidBlocks(blocked: Boolean) {
+        val callbacks = shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks
+        assertEquals(1, callbacks.size)
+        callbacks.single().onBlockedStatusChanged(ShadowNetwork.newInstance(1), blocked)
     }
 
     private fun startedService(): ServiceController<RemoteAccessService> {
@@ -87,29 +111,40 @@ class MainActivityFlowTest {
     private fun turnOn(): ServiceController<RemoteAccessService> {
         shadowOf(context as Application).grantPermissions("android.permission.POST_NOTIFICATIONS")
         pair()
-        press("Allow: Battery")
-        press("Turn on remote access")
+        press("Battery")
+        press("Turn on")
         return startedService()
     }
 
     @Test fun remoteAccessNeedsPairingAndAChoiceAndStaysOff() {
         launch(setupDone = true)
-        shown("Remote access is off. Nothing leaves this app.")
-        absent("Turn on remote access")
-        compose.onNodeWithText("Pairing code").performScrollTo().performTextInput("hello")
+        shown("Pair your hub")
+        absent("Turn on")
+        enterCode("hello")
         press("Pair with this hub")
-        shown("This is not a valid pairing code. Copy the whole code from your hub.")
-        compose.onNodeWithText("Pairing code").performTextClearance()
+        shown("This isn’t a pairing code. Copy the whole code from your hub.")
+        compose.onNodeWithContentDescription("Enter the pairing code here").performTextClearance()
         pair()
-        compose.onNodeWithText("Turn on remote access").performScrollTo().assertIsNotEnabled()
+        shown("Nothing leaves this phone. Choose what your hub may read, then turn it on.")
+        compose.onNodeWithText("Turn on").performScrollTo().assertIsNotEnabled()
         assertNull(shadowOf(context as Application).nextStartedService)
         assertEquals(0, keys.connections)
+    }
+
+    @Test fun pastingReadsTheClipboardOnlyOnThatTap() {
+        context.getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText("code", RemoteAgentTest.CODE))
+        launch(setupDone = true)
+        assertNull(RemoteChoices(context).hub)
+        press("Paste and pair")
+        shown("Off")
+        assertEquals("127.0.0.1:8455", RemoteChoices(context).hub?.address)
     }
 
     @Test fun remoteAccessIsVisibleAnswersAndStopsFromTheNotification() {
         launch(setupDone = true)
         val service = turnOn()
-        shown("Remote access is on. Your hub can read what you allowed below.")
+        eventually("Your hub can read one thing.")
         val notification = shadowOf(service.get()).lastForegroundNotification
         assertEquals("Remote access is on", notification.extras.getString(Notification.EXTRA_TITLE))
         assertNotEquals(0, notification.flags and Notification.FLAG_ONGOING_EVENT)
@@ -118,9 +153,11 @@ class MainActivityFlowTest {
         assertTrue(keys.answers.poll(5, TimeUnit.SECONDS)!!.startsWith("1 ok "))
         assertEquals("2 denied ", keys.answers.poll(5, TimeUnit.SECONDS))
         val stop = shadowOf(notification.actions.single().actionIntent).savedIntent
+        ShadowLooper.idleMainLooper()
+        compose.onNodeWithText("Your hub can read one thing. The last was battery, at ", substring = true).assertIsDisplayed()
         service.withIntent(stop).startCommand(0, 2)
         assertTrue(shadowOf(service.get()).isStoppedBySelf)
-        shown("Remote access is off. Nothing leaves this app.")
+        shown("Nothing leaves this phone.")
         keys.questions += HubConnection.Question("3", "battery")
         assertNull(keys.answers.poll(300, TimeUnit.MILLISECONDS))
         service.destroy()
@@ -132,7 +169,7 @@ class MainActivityFlowTest {
         // Sleeping counts toward the owner's hour but must not end access as if the service had died.
         ShadowSystemClock.simulateDeepSleep(Duration.ofMillis(RemoteAccessService.LIMIT_MILLIS - 1_000))
         ShadowLooper.idleMainLooper()
-        shown("Turn off remote access")
+        shown("Turn off")
         ShadowSystemClock.advanceBy(Duration.ofSeconds(10))
         ShadowLooper.idleMainLooper()
         shown("Remote access turned itself off after one hour.")
@@ -143,10 +180,10 @@ class MainActivityFlowTest {
     @Test fun remoteAccessRefusesToRunWithoutItsNotification() {
         launch(setupDone = true)
         pair()
-        press("Allow: Battery")
+        press("Battery")
         shadowOf(context as Application).grantPermissions("android.permission.POST_NOTIFICATIONS")
         shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
-        press("Turn on remote access")
+        press("Turn on")
         shown("Open notification settings")
         assertNull(shadowOf(context as Application).nextStartedService)
     }
@@ -155,9 +192,9 @@ class MainActivityFlowTest {
         launch(setupDone = true)
         shadowOf(context as Application).grantPermissions("android.permission.POST_NOTIFICATIONS")
         pair()
-        press("Allow: Battery")
-        press("Turn on remote access")
-        press("Turn off remote access")
+        press("Battery")
+        press("Turn on")
+        press("Turn off")
         val service = startedService()
         assertTrue(shadowOf(service.get()).isStoppedBySelf)
         assertEquals(0, keys.connections)
@@ -167,15 +204,109 @@ class MainActivityFlowTest {
     @Test fun unpairingDeletesTheKeyAndChoices() {
         launch(setupDone = true)
         pair()
-        press("Allow: Battery")
+        press("Battery")
+        go("Settings", "Your hub")
+        compose.onNodeWithText(codeOnScreen(RemoteAgentTest.EXPECTED)).assertIsDisplayed()
         press("Unpair this hub")
         press("Keep it")
         assertNotNull(keys.public)
         press("Unpair this hub")
         press("Unpair and delete the key")
-        shown("Pair with this hub")
+        shown("Not paired")
+        go("Access")
+        shown("Pair your hub")
         assertNull(keys.public)
         assertTrue(RemoteChoices(context).allowed.isEmpty())
+    }
+
+    private fun codeOnScreen(code: String) = code.split('-').chunked(2).joinToString("\n") { it.joinToString("  ") }
+
+    @Test fun choicesCountAtOnceWhileRemoteAccessIsOn() {
+        launch(setupDone = true)
+        val service = turnOn()
+        eventually("Connected")
+        press("Storage space")
+        shown("Your hub can read two things.")
+        press("Battery")
+        keys.questions += HubConnection.Question("1", "battery")
+        keys.questions += HubConnection.Question("2", "storage")
+        assertEquals("1 denied ", keys.answers.poll(5, TimeUnit.SECONDS))
+        assertTrue(keys.answers.poll(5, TimeUnit.SECONDS)!!.startsWith("2 ok "))
+        ShadowLooper.idleMainLooper()
+        press("Storage space")
+        compose.onNodeWithText("Your hub can’t read anything right now. The last was storage space, at ", substring = true).assertIsDisplayed()
+        keys.questions += HubConnection.Question("3", "storage")
+        assertEquals("3 denied ", keys.answers.poll(5, TimeUnit.SECONDS))
+        service.destroy()
+    }
+
+    @Test fun changingHowLongItStaysOnCountsFromThatMoment() {
+        launch(setupDone = true)
+        val service = turnOn()
+        go("Stays on")
+        press("Until I turn it off")
+        ShadowSystemClock.simulateDeepSleep(Duration.ofMillis(3 * RemoteAccessService.LIMIT_MILLIS))
+        ShadowLooper.idleMainLooper()
+        press("One hour")
+        press("Back", described = true)
+        shown("Turn off")
+        ShadowSystemClock.simulateDeepSleep(Duration.ofMillis(RemoteAccessService.LIMIT_MILLIS + 1_000))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(10))
+        ShadowLooper.idleMainLooper()
+        shown("Remote access turned itself off after one hour.")
+        service.destroy()
+    }
+
+    @Test fun waitingShowsTheCodeToCompare() {
+        keys.failure = HubConnection.NotApproved()
+        launch(setupDone = true)
+        val service = turnOn()
+        eventually("Compare codes")
+        shown(codeOnScreen(RemoteAgentTest.EXPECTED))
+        absent("Battery")
+        press("Stop waiting")
+        shown("Off")
+        service.destroy()
+    }
+
+    /** What my phone did on December 24: the setting was off, and the app blamed the private network. */
+    @Test fun aBlockByAndroidIsNamedWithTheSettingThatFixesIt() {
+        keys.failure = IOException()
+        launch(setupDone = true)
+        val service = turnOn()
+        eventually("Can’t reach your hub")
+        androidBlocks(true)
+        shown("Blocked by Android")
+        shown("Turn on Allow network access")
+        assertEquals("Blocked by Android", notificationText(service))
+        press("Open app info")
+        val settings = shadowOf(context as Application).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, settings.action)
+        assertEquals("package:${context.packageName}", settings.dataString)
+        keys.failure = null
+        androidBlocks(false)
+        eventually("Connected")
+        absent("Blocked by Android")
+        service.destroy()
+    }
+
+    @Test fun aWorkingConnectionIsNeverCalledBlocked() {
+        launch(setupDone = true)
+        val service = turnOn()
+        eventually("Connected")
+        androidBlocks(true)
+        shown("Connected")
+        absent("Blocked by Android")
+        press("Turn off")
+        assertFalse(context.remote.blocked)
+        assertTrue(shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks.isEmpty())
+        service.destroy()
+    }
+
+    private fun notificationText(service: ServiceController<RemoteAccessService>): String? {
+        ShadowLooper.idleMainLooper()
+        return shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.last()
+            .extras.getString(Notification.EXTRA_TEXT)
     }
 
     @Test fun damagedRemoteChoicesAllowNothing() {
@@ -192,59 +323,97 @@ class MainActivityFlowTest {
             .edit().putInt("setup_step", GuidanceProgress.COMPLETE).commit()
         return ActivityScenario.launch(MainActivity::class.java).also { scenario = it }
     }
-    private fun press(text: String) { compose.onNodeWithText(text).performScrollTo().performClick() }
+    private fun press(text: String, described: Boolean = false) {
+        val name = if (described) hasContentDescription(text) else hasText(text)
+        compose.onNode(name and hasClickAction()).performScrollTo().performClick()
+    }
+    private fun go(vararg places: String) = places.forEach { press(it) }
     private fun absent(text: String) = compose.onAllNodesWithText(text).assertCountEquals(0)
     private fun shown(text: String) = compose.onNodeWithText(text).performScrollTo().assertIsDisplayed()
     private fun readBattery() {
-        press("Battery level and charging")
-        press("Approve local inspection")
-        press("Read selected")
-        shown("Results")
+        go("Inspect", "Battery", "Read 1 detail")
+        shown("Results clear in")
+    }
+    private fun nothingIsReadable() {
+        absent("Results clear in")
+        absent("Read again")
     }
 
     @Test fun firstRunTeachesWithoutGrantingAccess() {
         launch(setupDone = false)
-        shown("Your device, your control")
-        absent("Approve local inspection")
+        shown("Your phone answers")
+        absent("Inspect")
         press("Continue")
         press("Back")
-        shown("Your device, your control")
+        shown("Your phone answers")
         press("Continue")
         press("Continue")
-        press("Open diagnostics")
-        compose.onNodeWithText("Approve local inspection").performScrollTo().assertIsNotEnabled()
-        absent("Read selected")
-        absent("Choose a file")
+        press("Start")
+        absent("Turn on")
+        go("Inspect")
+        compose.onNodeWithText("Choose what to read").performScrollTo().assertIsNotEnabled()
+        nothingIsReadable()
     }
 
     @Test fun setupIsRememberedButAccessIsNot() {
         val first = launch(setupDone = true)
         readBattery()
         first.recreate()
-        absent("Your device, your control")
-        absent("Results")
-        absent("Read selected")
-        compose.onNodeWithText("Approve local inspection").performScrollTo().assertIsNotEnabled()
+        absent("Your phone answers")
+        nothingIsReadable()
+        compose.onNodeWithText("Choose what to read").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun tipsCanBeHiddenAndComeBackWithTheGuide() {
+        launch(setupDone = true)
+        val tip = "Tip: tick a detail, then tap Read. Leaving this screen clears the results."
+        go("Inspect")
+        shown(tip)
+        press("Got it")
+        absent(tip)
+        go("Settings", "Setup guide and tips")
+        shown("Your phone answers")
+        press("Close the guide")
+        go("Inspect")
+        shown(tip)
     }
 
     @Test fun backgroundLimitsReportAndroidSettingsWithoutGuessing() {
         launch(setupDone = true)
         shadowOf(context.getSystemService(android.os.PowerManager::class.java)).setIsPowerSaveMode(true)
-        press("Background limits")
-        press("Approve local inspection")
-        press("Read selected")
         val standby = if (android.os.Build.VERSION.SDK_INT >= 33) "No" else "Android does not say"
-        shown("Notifications allowed for this app: Yes\nBackground use restricted for this app: No\n" +
-            "Battery Saver on: Yes\nUnrestricted battery use for this app: No\nLow Power Standby on: $standby")
+        assertEquals("Notifications allowed for this app: Yes\nBackground use restricted for this app: No\n" +
+            "Battery Saver on: Yes\nUnrestricted battery use for this app: No\nLow Power Standby on: $standby",
+            LocalDiagnostics(context).collect(com.goreecloud.mobilecommander.core.DiagnosticPolicy.Capability.BACKGROUND_LIMITS))
+        go("Inspect", "Background limits", "Read 1 detail")
+        listOf("Notifications allowed for this app", "Background use restricted for this app", "Battery Saver on",
+            "Unrestricted battery use for this app", "Low Power Standby on").forEach { shown(it) }
+        compose.onAllNodesWithText("Yes").assertCountEquals(2)
+    }
+
+    @Test fun oneTapReadsOnlyWhatWasTicked() {
+        launch(setupDone = true)
+        go("Inspect", "Battery", "Device details", "Read 2 details")
+        shown("Battery")
+        shown("Processors")
+        absent("Storage space")
+        absent("Background limits")
     }
 
     @Test fun stopClearsResults() {
         launch(setupDone = true)
         readBattery()
-        press("Stop and clear")
-        absent("Results")
-        absent("Read selected")
-        shown("Session stopped. Results cleared.")
+        press("Clear now")
+        nothingIsReadable()
+        shown("Results cleared.")
+    }
+
+    @Test fun openingAnotherScreenClearsResults() {
+        launch(setupDone = true)
+        readBattery()
+        go("Settings", "Inspect")
+        nothingIsReadable()
+        compose.onNodeWithText("Choose what to read").performScrollTo().assertIsNotEnabled()
     }
 
     @Test fun leavingTheAppRevokesAccess() {
@@ -252,16 +421,14 @@ class MainActivityFlowTest {
         readBattery()
         activity.moveToState(Lifecycle.State.STARTED)
         activity.moveToState(Lifecycle.State.RESUMED)
-        absent("Results")
-        absent("Read selected")
+        nothingIsReadable()
     }
 
     @Test fun losingWindowFocusRevokesAccess() {
         val activity = launch(setupDone = true)
         readBattery()
         activity.onActivity { it.onWindowFocusChanged(false) }
-        absent("Results")
-        absent("Read selected")
+        nothingIsReadable()
     }
 
     @Test fun approvalExpiresOnScreen() {
@@ -269,18 +436,25 @@ class MainActivityFlowTest {
         readBattery()
         ShadowSystemClock.advanceBy(Duration.ofSeconds(61))
         compose.mainClock.advanceTimeBy(2_000)
-        absent("Results")
-        absent("Read selected")
-        shown("Session expired. Results cleared.")
+        nothingIsReadable()
+        shown("60 seconds passed. Results cleared.")
     }
 
-    @Test fun fileInspectionIsOffUntilEnabledAndStopAllTurnsItOff() {
-        launch(setupDone = true)
-        absent("Stop all local inspections")
-        press("Allow local file inspection")
+    @Test fun leavingTheFileScreenForgetsTheFile() {
+        returnFromPicker()
+        press("Back", described = true)
+        go("Check a file’s name, size and type")
         shown("Choose a file")
-        press("Stop all local inspections")
-        absent("Choose a file")
+        absent("Chosen file")
+    }
+
+    /** Android opens the picker again for the same file. The second check must also show an answer. */
+    @Test fun theSameFileCanBeCheckedTwice() {
+        val activity = returnFromPicker()
+        eventually("No details for this file")
+        press("Choose another file")
+        pickFile(activity)
+        eventually("No details for this file")
     }
 
     /** The order a real phone sent: result, resume, focus, a 20 ms loss of focus, focus. */
@@ -290,38 +464,41 @@ class MainActivityFlowTest {
         advance(20)
         activity.onActivity { it.onWindowFocusChanged(true) }
         advance(2_000)
-        shown("One file selected")
+        shown("Chosen file")
         activity.onActivity { it.onWindowFocusChanged(false) }
-        absent("Choose a file")
+        absent("Chosen file")
     }
 
     @Test fun lastingFocusLossAfterThePickerEndsFileAccess() {
         val activity = returnFromPicker()
         activity.onActivity { it.onWindowFocusChanged(false) }
         advance(600)
-        absent("Choose a file")
-        absent("One file selected")
+        absent("Chosen file")
+        shown("Choose a file")
     }
 
     @Test fun leavingRightAfterThePickerEndsFileAccessAtOnce() {
         val activity = returnFromPicker()
         activity.moveToState(Lifecycle.State.STARTED)
         activity.moveToState(Lifecycle.State.RESUMED)
-        absent("Choose a file")
-        absent("One file selected")
+        absent("Chosen file")
+        shown("Choose a file")
     }
 
     private fun returnFromPicker(): ActivityScenario<MainActivity> {
         val activity = launch(setupDone = true)
-        press("Allow local file inspection")
-        press("Choose a file")
+        go("Inspect", "Check a file’s name, size and type", "Choose a file")
+        pickFile(activity)
+        shown("Chosen file")
+        return activity
+    }
+
+    private fun pickFile(activity: ActivityScenario<MainActivity>) {
         activity.onActivity {
             val request = shadowOf(it).nextStartedActivityForResult
             shadowOf(it).receiveResult(request.intent, android.app.Activity.RESULT_OK,
                 Intent().setData(android.net.Uri.parse("content://synthetic/file")))
         }
-        shown("One file selected")
-        return activity
     }
 
     private fun advance(millis: Long) {
@@ -332,10 +509,10 @@ class MainActivityFlowTest {
     @Test fun reportIsSharedOnlyWhenAskedAndMatchesThePreview() {
         launch(setupDone = true)
         val app = shadowOf(context as android.app.Application)
-        press("Report a problem")
+        go("Settings", "Report a problem")
         compose.onNodeWithText("Share report").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Summary (required)").performScrollTo().performTextInput("Wrong level")
-        compose.onNodeWithText("What happened? (required)").performScrollTo().performTextInput("It said 0%")
+        compose.onNodeWithText("Summary").performScrollTo().performTextInput("Wrong level")
+        compose.onNodeWithText("What happened?").performScrollTo().performTextInput("It said 0%")
         val expected = checkNotNull(ProblemReport("Wrong level", "It said 0%", "").text())
         shown(expected)
         assertNull(app.nextStartedActivity)
@@ -350,15 +527,16 @@ class MainActivityFlowTest {
         @Suppress("DEPRECATION") val second =
             app.nextStartedActivity.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
         assertTrue(second.getStringExtra(Intent.EXTRA_TEXT)!!.contains("API ${android.os.Build.VERSION.SDK_INT}"))
-        press("Discard report")
+        press("Back", described = true)
         press("Report a problem")
         absent(expected)
     }
 
     @Test fun webLinksCarryNoDeviceData() {
         launch(setupDone = true)
-        mapOf("Open the project page" to "https://github.com/GoreeCloud/mobile-commander",
-            "Report a security weakness privately" to
+        go("Settings")
+        mapOf("Project page" to "https://github.com/GoreeCloud/mobile-commander",
+            "Report a security weakness" to
                 "https://github.com/GoreeCloud/mobile-commander/security/advisories/new").forEach { (label, address) ->
             press(label)
             val intent = shadowOf(context as android.app.Application).nextStartedActivity
@@ -384,10 +562,10 @@ class MainActivityFlowTest {
 
     @Test fun alwaysAllowIsRememberedAndGrantsNothingElse() {
         val activity = launch(setupDone = true)
+        go("Settings", "Screenshots")
         choose(ScreenshotMode.ALWAYS)
         assertFalse(activity.secure())
-        compose.onNodeWithText("Approve local inspection").performScrollTo().assertIsNotEnabled()
-        absent("Choose a file")
+        assertEquals(RemoteAccess.Phase.OFF, context.remote.phase)
         leaveAndReturn(activity)
         assertFalse(activity.secure())
         activity.recreate()
@@ -400,6 +578,7 @@ class MainActivityFlowTest {
 
     @Test fun temporaryChoiceSurvivesTurningButEndsOnLeaving() {
         val activity = launch(setupDone = true)
+        go("Settings", "Screenshots")
         choose(ScreenshotMode.UNTIL_LEAVING)
         assertFalse(activity.secure())
         assertEquals("BLOCK", privacyPreferences().getString("screenshot_mode", null))
@@ -416,6 +595,7 @@ class MainActivityFlowTest {
 
     @Test fun recentAppsPictureHasItsOwnChoiceWhereAndroidSupportsIt() {
         launch(setupDone = true)
+        go("Settings", "Screenshots")
         choose(ScreenshotMode.ALWAYS)
         if (android.os.Build.VERSION.SDK_INT < 33) absent("Hide the picture in recent apps")
         else {
@@ -450,7 +630,7 @@ class MainActivityFlowTest {
             PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS)
         val requested = info.requestedPermissions.orEmpty()
             .filterNot { it.startsWith(context.packageName) }.toSet()
-        assertEquals(setOf(Manifest.permission.INTERNET, Manifest.permission.FOREGROUND_SERVICE,
+        assertEquals(setOf(Manifest.permission.INTERNET, Manifest.permission.ACCESS_NETWORK_STATE, Manifest.permission.FOREGROUND_SERVICE,
             "android.permission.FOREGROUND_SERVICE_SPECIAL_USE", "android.permission.POST_NOTIFICATIONS"), requested)
         val service = info.services!!.single()
         assertEquals(RemoteAccessService::class.java.name, service.name)
@@ -469,16 +649,14 @@ class MainActivityFlowTest {
     @Config(qualifiers = TALL)
     @Test fun controlsAreNamedAndLargeEnoughToTouch() {
         launch(setupDone = true)
-        openEverything()
-        checkControls()
+        checkEveryScreen()
     }
 
     @Config(qualifiers = TALL)
     @Test fun controlsHoldUpAtDoubleTextSize() {
         RuntimeEnvironment.setFontScale(2f)
         launch(setupDone = true)
-        openEverything()
-        checkControls()
+        checkEveryScreen()
     }
 
     @Test fun setupStaysReachableAtDoubleTextSize() {
@@ -486,24 +664,29 @@ class MainActivityFlowTest {
         launch(setupDone = false)
         press("Continue")
         press("Continue")
-        press("Open diagnostics")
-        shown("Diagnostic access")
+        press("Start")
+        shown("Pair your hub")
     }
 
-    private fun openEverything() {
+    private fun checkEveryScreen() {
+        checkControls(4) // three places and the pairing field; the button names itself by what is entered
         pair()
-        press("Unpair this hub")
-        press("Allow local file inspection")
-        press("Report a problem")
-        press("Battery level and charging")
-        press("Approve local inspection")
-        press("Read selected")
+        checkControls(9)
+        go("Stays on"); checkControls(3); press("Back", described = true)
+        go("Inspect"); checkControls(10)
+        go("Battery", "Storage space", "Device details", "Background limits", "Read 4 details"); checkControls(5)
+        press("Clear now")
+        go("Check a file’s name, size and type"); checkControls(2); press("Back", described = true)
+        go("Settings"); checkControls(10)
+        go("Screenshots", "Always allow"); checkControls(4); press("Back", described = true)
+        go("Your hub", "Unpair this hub"); checkControls(3); press("Back", described = true)
+        go("Report a problem"); checkControls(6)
     }
 
-    private fun checkControls() {
+    private fun checkControls(expected: Int) {
         val minimum = 48 * context.resources.displayMetrics.density - 1
         val nodes = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-        assertTrue("expected the whole screen, got ${nodes.size} controls", nodes.size >= 12)
+        assertTrue("expected $expected controls or more, got ${nodes.size}", nodes.size >= expected)
         nodes.forEach { node ->
             val label = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
                 ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()

@@ -4,26 +4,14 @@ import android.app.Activity
 import android.content.SharedPreferences
 import android.os.Build
 import android.view.WindowManager
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 
 /** How the owner wants Android to treat screenshots, recording and screen sharing of this app. */
-internal enum class ScreenshotMode(val label: Int, val detail: Int) {
-    BLOCK(R.string.screenshots_block, R.string.screenshots_block_detail),
-    UNTIL_LEAVING(R.string.screenshots_until_leaving, R.string.screenshots_until_leaving_detail),
-    ALWAYS(R.string.screenshots_always, R.string.screenshots_always_detail);
+internal enum class ScreenshotMode(val label: Int, val detail: Int, val short: Int) {
+    BLOCK(R.string.screenshots_block, R.string.screenshots_block_detail, R.string.screenshots_block_short),
+    UNTIL_LEAVING(R.string.screenshots_until_leaving, R.string.screenshots_until_leaving_detail, R.string.screenshots_until_leaving_short),
+    ALWAYS(R.string.screenshots_always, R.string.screenshots_always_detail, R.string.screenshots_always_short);
 
     companion object {
         /** Only a lasting choice is ever stored. Anything unreadable, or unknown, counts as blocked. */
@@ -74,35 +62,4 @@ internal class ScreenPrivacy(private val activity: Activity, private val prefere
     }
 
     private companion object { const val HIDE_RECENTS = "hide_from_recents" }
-}
-
-@Composable
-internal fun ScreenPrivacySection(privacy: ScreenPrivacy) {
-    Text(stringResource(R.string.screen_privacy_heading), style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.semantics { heading() })
-    Text(stringResource(R.string.screen_privacy_detail), style = MaterialTheme.typography.bodyMedium)
-    Column(Modifier.fillMaxWidth().selectableGroup()) {
-        ScreenshotMode.entries.forEach { choice ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                .selectable(selected = privacy.mode == choice, role = Role.RadioButton) { privacy.choose(choice) }
-                .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = privacy.mode == choice, onClick = null)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(choice.label), style = MaterialTheme.typography.bodyLarge)
-                    Text(stringResource(choice.detail), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-    if (privacy.canHideRecents && privacy.mode == ScreenshotMode.ALWAYS) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            .toggleable(value = privacy.hiddenFromRecents, role = Role.Switch, onValueChange = privacy::hideFromRecents),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.screen_privacy_hide_recents), modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(12.dp))
-            Switch(checked = privacy.hiddenFromRecents, onCheckedChange = null)
-        }
-    }
 }

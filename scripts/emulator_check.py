@@ -47,13 +47,18 @@ def nodes():
     raise RuntimeError("no readable screen")
 
 
+def area(node):
+    """The node and the middle of the part that can be seen, or None."""
+    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
+    return (node, (x1 + x2) // 2, (y1 + y2) // 2) if x2 > x1 and y2 > y1 else None
+
+
 def match(items, text, prefix=False):
     for node in items:
         for value in (node.get("text", ""), node.get("content-desc", "")):
             if value == text or (prefix and value.startswith(text)):
-                x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
-                if x2 > x1 and y2 > y1:
-                    return node, (x1 + x2) // 2, (y1 + y2) // 2
+                if hit := area(node):
+                    return hit
     return None
 
 
@@ -77,7 +82,7 @@ def find(text, prefix=False, required=True, seconds=0):
         for _ in range(30):
             items = nodes()
             hit = match(items, text, prefix)
-            if hit and HEIGHT * 0.06 < hit[2] < HEIGHT * 0.96:
+            if hit and HEIGHT * 0.06 < hit[2] < HEIGHT * 0.86:
                 return hit
             seen = [(n.get("text"), n.get("bounds")) for n in items]
             viewed.update(dict.fromkeys(n.get("text") for n in items if n.get("text")))
@@ -94,6 +99,34 @@ def tap(text, prefix=False):
     _, x, y = find(text, prefix)
     adb("shell", "input", "tap", str(x), str(y))
     time.sleep(1)
+
+
+def go(*places):
+    """Use the floating bar or a Back arrow. Both stay in one spot, so there is no need to scroll.
+
+    On Android 11 the screen reader tool leaves out the bottom strip of a full-height screen, and with it
+    the labels of the bar. The upper part of each button is still there, so tap that instead.
+    """
+    for place in places:
+        items = nodes()
+        parent = {child: node for node in items for child in node}
+        hits = []
+        for node in items:
+            if place in (node.get("text"), node.get("content-desc")):
+                while node is not None and not (hit := area(node)):
+                    node = parent.get(node)
+                if node is not None:
+                    hits.append(hit)
+        if not hits:
+            raise AssertionError(f"not on screen: {place}")
+        _, x, y = max(hits, key=lambda hit: hit[2]) if place != "Back" else hits[0]
+        adb("shell", "input", "tap", str(x), str(y))
+        time.sleep(1)
+
+
+def snap(name):
+    """One picture of the screen exactly as it is."""
+    (OUT / f"screen-{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
 
 
 def wait(text, seconds=25, prefix=False):
@@ -135,21 +168,40 @@ def visible_share():
     return lit / total
 
 
-def capture(name):
-    """Keep pictures of the app itself for a visual check, from the top of the page down."""
-    for _ in range(12):
+def capture(name, pages=1):
+    """Pictures of one screen for a visual check, from the top down."""
+    for _ in range(4):
         swipe(up=False)
-    for page in range(1, 7):
-        (OUT / f"app-{name}-{page}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
-        swipe(up=True)
+    for page in range(1, pages + 1):
+        if page > 1:
+            swipe(up=True)
+        snap(f"{name}-{page}" if pages > 1 else name)
+
+
+def tour(look, pages=1):
+    """A picture of every main screen, for comparing with the approved drawings."""
+    go("Access"); capture(f"{look}-access", pages)
+    go("Inspect"); capture(f"{look}-inspect", pages)
+    read("Battery", "Storage space", "Device details")
+    snap(f"{look}-results")
+    tap("Clear now")
+    go("Settings"); capture(f"{look}-settings", pages)
+    for row, name in (("Screenshots", "screenshots"), ("Your hub", "hub"), ("Report a problem", "report")):
+        if name == "hub" and not match(nodes(), "Paired"):
+            continue
+        tap(row)
+        capture(f"{look}-{name}", pages)
+        for _ in range(4 if pages > 1 else 0):
+            swipe(up=False)
+        go("Back")
 
 
 def read(*names):
+    go("Inspect")
     for name in names:
         tap(name)
-    tap("Approve local inspection")
-    tap("Read selected")
-    find("Results")
+    tap("Read ", prefix=True)
+    wait("Results clear in")
 
 
 def run():
@@ -164,18 +216,19 @@ def run():
         "-d", f"file:///sdcard/Download/{FILE}", ok=False)
 
     start()
-    wait("Your device, your control")
+    wait("Your phone answers")
     passed("first start opens setup")
-    require(absent("Approve local inspection"), "setup offers no access")
+    require(absent("Turn on", "Inspect"), "setup offers no access")
     require(visible_share() < 0.01, "screenshots of the app are blocked")
     tap("Continue")
     key("KEYCODE_BACK")
-    require(match(nodes(), "Your device, your control"), "Back returns to the previous setup step")
-    tap("Continue"); tap("Continue"); tap("Open diagnostics")
-    find("Diagnostic access")
+    require(match(nodes(), "Your phone answers"), "Back returns to the previous setup step")
+    tap("Continue"); tap("Continue"); tap("Start")
+    wait("Pair your hub")
     passed("setup finishes")
     remote_check.check(sys.modules[__name__], str(HUB))
 
+    go("Settings"); tap("Screenshots")
     tap("Allow until I leave")
     require(visible_share() > 0.5, "screenshots work while temporarily allowed")
     key("KEYCODE_HOME")
@@ -183,50 +236,60 @@ def run():
     require(visible_share() < 0.01, "a temporary choice ends on leaving")
     tap("Always allow")
     require(visible_share() > 0.5, "screenshots work once always allowed")
-    capture("light")
+    go("Back")
+    tap("Setup guide and tips")
+    for step, button in ((1, "Continue"), (2, "Continue"), (3, "Start")):
+        capture(f"light-setup-{step}")
+        tap(button)
+    tour("light")
 
-    read("Battery level and charging", "Available storage",
-         "Android version, model, memory and available processors", "Background limits")
-    require(find("Android ", prefix=True), "device details are read")
-    require(find("Notifications allowed for this app", prefix=True), "background limits are read")
+    read("Battery", "Storage space", "Device details", "Background limits")
+    require(find("Processors"), "device details are read")
+    require(find("Notifications allowed for this app"), "background limits are read")
     key("KEYCODE_HOME")
     require(visible_share() > 0.01, "other screens can still be captured")
     start()
-    require(absent("Results", "Read selected"), "leaving the app ends access")
+    require(absent("Results clear in", "Read again"), "leaving the app ends access")
 
-    read("Battery level and charging")
+    read("Battery")
+    go("Settings", "Inspect")
+    require(absent("Results clear in", "Read again"), "opening another screen ends access")
+    read("Battery")
     time.sleep(62)
-    find("Session expired. Results cleared.")
-    require(absent("Results", "Read selected"), "access expires by itself")
+    find("60 seconds passed. Results cleared.")
+    require(absent("Results clear in", "Read again"), "access expires by itself")
 
-    read("Battery level and charging")
+    read("Battery")
     adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
     resize(landscape=True)
-    require(absent("Results", "Read selected"), "turning the phone ends access")
+    require(absent("Results clear in", "Read again"), "turning the phone ends access")
     resize(landscape=False)
 
-    tap("Allow local file inspection")
+    go("Inspect")
+    tap("Check a file’s name, size and type")
     tap("Choose a file")
     require(PKG not in resumed(), "Android's own file picker opens")
     key("KEYCODE_BACK")
     if PKG not in resumed():
         key("KEYCODE_BACK")
     find("Choose a file")
-    require(absent("One file selected"), "cancelling the picker selects nothing")
+    require(absent("Chosen file"), "cancelling the picker selects nothing")
     tap("Choose a file")
     pick_file()
-    tap("Inspect selected file")
-    find(f"Name: {FILE}")
-    find("Type: text/plain")
-    require(find(f"Size: {len(FILE_BODY)} B", prefix=True), "chosen file shows its name, type and size")
-    tap("Stop all local inspections")
-    require(absent("Choose a file", f"Name: {FILE}"), "stopping clears the file")
+    wait(FILE)
+    find("text/plain")
+    require(find(f"{len(FILE_BODY)} B", prefix=True), "chosen file shows its name, type and size")
+    snap("light-file")
+    go("Back")
+    tap("Check a file’s name, size and type")
+    require(absent("Chosen file", FILE), "leaving the screen forgets the file")
+    go("Back")
 
-    tap("Report a problem")
-    tap("Summary (required)")
+    go("Settings"); tap("Report a problem")
+    tap("Summary")
     adb("shell", "input", "text", "Synthetic")
     hide_keyboard()
-    tap("What happened? (required)")
+    tap("What happened?")
     adb("shell", "input", "text", "Check")
     hide_keyboard()
     find("Mobile Commander problem report", prefix=True)
@@ -234,22 +297,27 @@ def run():
     time.sleep(2)
     require(re.search("chooser|resolver", resumed(), re.I), "sharing opens Android's share menu")
     key("KEYCODE_BACK")
-    find("Android's share menu opened.", prefix=True)
+    find("Android’s share menu opened.", prefix=True)
     passed("the app does not claim a report was sent")
 
     adb("shell", "am", "force-stop", PKG)
     start()
     require(visible_share() > 0.5, "the screenshot choice is remembered")
+    require(match(nodes(), "Your phone answers") is None, "setup is remembered after a restart")
+    adb("shell", "cmd", "uimode", "night", "yes")
+    time.sleep(3)
+    tour("dark")
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "settings", "put", "system", "font_scale", "2.0")
-    adb("shell", "cmd", "uimode", "night", "yes")
     start()
-    require(match(nodes(), "Your device, your control") is None, "setup is remembered after a restart")
-    read("Background limits")
-    for text in ("Stop and clear", "Allow local file inspection", "Report a problem"):
+    tour("dark-large", pages=2)
+    go("Settings")
+    for text in ("Screenshots", "Report a problem", "Project page"):
         find(text)
+    go("Inspect")
+    find("Check a file’s name, size and type")
     passed("everything stays reachable at double text size in dark mode")
-    capture("dark-large-text")
+    go("Settings"); tap("Screenshots")
     tap("Block")
     require(visible_share() < 0.01, "choosing Block blocks screenshots again")
     adb("shell", "settings", "put", "system", "font_scale", "1.0")

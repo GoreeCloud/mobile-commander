@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -16,6 +18,7 @@ import android.os.SystemClock
 import android.text.format.DateFormat
 import androidx.core.app.ServiceCompat
 import com.goreecloud.mobilecommander.AgentReadiness.Fact
+import com.goreecloud.mobilecommander.core.DiagnosticPolicy.Capability
 import java.util.Date
 import kotlin.concurrent.thread
 
@@ -29,6 +32,12 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
     private var hub: HubConnection? = null
     private var worker: Thread? = null
     private var wrongHub = false
+    private var watching = false
+
+    /** Android says here when it blocks this app's network, for example by a setting the owner made. */
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onBlockedStatusChanged(network: Network, blocked: Boolean) = blocked(blocked)
+    }
     override var attempt: AgentLifecycle.Attempt? = null
         private set
 
@@ -57,13 +66,15 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
             remote.took(this)
             val choices = RemoteChoices(this)
             val connection = remote.keys.connect(checkNotNull(choices.hub)).also { hub = it }
-            val allowed = RemoteGrant(choices.allowed, LIMIT_MILLIS.takeUnless { choices.unlimited },
+            val allowed = RemoteGrant(choices.allowed, limit(choices.unlimited),
                 SystemClock::elapsedRealtime).also { grant = it }
             val diagnostics = LocalDiagnostics(this)
             val agent = RemoteAgent(connection, allowed, diagnostics::collect,
                 report = { state -> main.post { show(state) } },
                 answered = { capability -> main.post { note(RemoteAccess.LastRead(capability, System.currentTimeMillis())) } },
                 pause = { millis -> try { Thread.sleep(millis) } catch (_: InterruptedException) { } })
+            getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network, main)
+            watching = true
             worker = thread(name = "remote-access", isDaemon = true) { agent.run() }
         } catch (_: Exception) { // key storage and Android's start rules fail with many types; none may leave it running
             remote.stop(RemoteAccess.End.FAILED)
@@ -109,6 +120,21 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
         refresh()
     }
 
+    private fun blocked(now: Boolean) {
+        if (grant?.active() != true || remote.blocked == now) return
+        remote.blocked = now
+        // The worker may be waiting up to a minute before its next try. Now it can succeed, so try at once.
+        if (!now) worker?.interrupt()
+        refresh()
+    }
+
+    override fun choose(allowed: Set<Capability>) { grant?.allow(allowed) }
+
+    override fun stayOn(unlimited: Boolean) {
+        grant?.limit(limit(unlimited))
+        check()
+    }
+
     private fun note(read: RemoteAccess.LastRead) {
         if (grant?.active() != true) return
         remote.lastRead = read
@@ -119,6 +145,9 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
 
     override fun finish() {
         main.removeCallbacks(check)
+        if (watching) getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        watching = false
+        remote.blocked = false
         grant?.stop()
         worker?.interrupt()
         // Closing a socket is network work, which Android forbids on the main thread.
@@ -141,7 +170,7 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
             PendingIntent.FLAG_IMMUTABLE)
         val text = remote.lastRead?.let { getString(R.string.remote_last_read,
             getString(remoteLabel(it.capability)), DateFormat.getTimeFormat(this).format(Date(it.atMillis))) }
-            ?: getString(remoteStatus(remote.phase))
+            ?: getString(remoteStatus(remote.shown))
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.commander_notification)
             .setContentTitle(getString(R.string.remote_on))
@@ -163,6 +192,7 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
         private const val NOTIFICATION = 1
         private const val CHECK_MILLIS = 5_000L
         const val LIMIT_MILLIS = 60 * 60_000L
+        private fun limit(unlimited: Boolean) = LIMIT_MILLIS.takeUnless { unlimited }
 
         private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
 
