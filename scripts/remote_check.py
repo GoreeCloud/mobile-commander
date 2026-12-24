@@ -160,8 +160,12 @@ def approvals(ui, hub):
     ui.wait("Allow this edit?")
     ui.tap("Approve")
     time.sleep(3)
-    ui.key("KEYCODE_BACK")
-    ui.require(ui.find("Allow this edit?", seconds=10) and (hub.changes / "e7.json").exists(), "without the screen lock nothing is approved")
+    ui.require(not ui.match(ui.nodes(), "Approve"), "Android asks for the screen lock")
+    for _ in range(3):  # on Android 11 the first Back only closes the keyboard
+        ui.key("KEYCODE_BACK")
+        if ui.match(ui.nodes(), "Approve"):
+            break
+    ui.require(ui.match(ui.nodes(), "Approve") and (hub.changes / "e7.json").exists(), "without the screen lock nothing is approved")
     ui.tap("Approve")
     unlock(ui)
     ui.wait("Done")
