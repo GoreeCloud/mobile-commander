@@ -3,7 +3,9 @@
 Used by the emulator check. `ui` supplies the screen helpers for one device. The hub is a
 throwaway one on this computer, reached through adb, and is deleted afterwards.
 """
-import json, os, pathlib, re, shutil, subprocess, tempfile, time
+import json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
+
+import stand_in_commander
 
 ADDRESS = "127.0.0.1:8455"
 CODE = re.compile(r"(?:[A-Z2-7]{5}-){4}[A-Z2-7]{5}")
@@ -14,6 +16,11 @@ class Hub:
         self.program, self.folder, self.process = program, tempfile.mkdtemp(prefix="commander-hub-"), None
         self.log = pathlib.Path(self.folder) / "log"
         self.run("create", ADDRESS)
+        self.changes = pathlib.Path(self.folder) / "changes"
+        self.changes.mkdir()
+        conf = pathlib.Path(self.folder) / "commander.json"
+        conf.write_text(json.dumps({"command": [sys.executable, str(pathlib.Path(stand_in_commander.__file__).resolve()), str(self.changes)]}))
+        conf.chmod(0o600)
 
     def run(self, command, *args, text=None):
         """Returns (worked, what it said)."""
@@ -99,6 +106,90 @@ def blocked(ui, hub):
     ui.require(hub.run("read", "phone", "battery")[0], "it reconnects by itself afterwards")
 
 
+PIN = "2580"
+
+
+def unlock(ui):
+    """Answer Android's own prompt with the screen lock."""
+    time.sleep(3)
+    ui.adb("shell", "input", "text", PIN)
+    ui.key("KEYCODE_ENTER")
+
+
+def approvals(ui, hub):
+    """The real key storage and the real prompt, which the simulated tests cannot cover."""
+    decided = lambda change, how: (hub.changes / f"{how}-{change}").exists()
+    ui.tap("Approve changes")
+    ui.tap("Set up approvals")
+    ui.wait("Android could not make the key.", prefix=True)
+    ui.passed("approvals need a screen lock")
+    ui.adb("shell", "locksettings", "set-pin", PIN)
+    ui.tap("Set up approvals")
+    ui.wait("Approval code")
+    code = next(m.group() for m in (CODE.fullmatch("-".join(n.get("text", "").split())) for n in ui.nodes()) if m)
+    ui.capture("light-approvals")
+    for _ in range(60):
+        offers = hub.run("offers", )[1]
+        if offers:
+            break
+        time.sleep(1)
+    ui.require(offers == "phone: " + code, "the hub shows the same approval code")
+    stand_in_commander.propose(hub.changes, "e7", "Notes/backup-times.md", b"# Backup times\n- Photos: every Sunday\nKept for 90 days\n",
+                               b"# Backup times\n- Photos: every night\n- Documents: every night\nKept for 90 days\n")
+    ui.require(not hub.run("approver", "phone", "AAAAA-AAAAA-AAAAA-AAAAA-AAAAA")[0], "a wrong approval code is refused")
+    ok, key = hub.run("approver", "phone", code)
+    ui.require(ok and key.startswith("3059"), "the right approval code is confirmed")
+    (hub.changes / "key").write_text(key)
+    ui.key("KEYCODE_HOME")
+    for _ in range(90):
+        if "A change waits" in ui.adb("shell", "dumpsys", "notification", "--noredact"):
+            break
+        time.sleep(1)
+    notes = ui.adb("shell", "dumpsys", "notification", "--noredact")
+    ui.require("A change waits" in notes and "backup-times" not in notes, "the notification says that something waits, not what")
+    ui.start()
+    ui.wait("A change waits")
+    ui.capture("light-change-waits")
+    ui.tap("Look at it")
+    ui.wait("Allow this edit?")
+    ui.capture("light-change", 2)
+    ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
+    ui.capture("dark-change", 2)
+    ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(3)
+    ui.wait("Allow this edit?")
+    ui.tap("Approve")
+    time.sleep(3)
+    ui.key("KEYCODE_BACK")
+    ui.require(ui.find("Allow this edit?", seconds=10) and (hub.changes / "e7.json").exists(), "without the screen lock nothing is approved")
+    ui.tap("Approve")
+    unlock(ui)
+    ui.wait("Done")
+    ui.require(decided("e7", "apply"), "a change approved with the screen lock is accepted")
+    ui.capture("light-change-done")
+    stand_in_commander.propose(hub.changes, "e8", "Notes/new.md", None, b"hello\n")
+    ui.tap("Back to Access")
+    ui.wait("A change waits", seconds=60)
+    ui.tap("Look at it")
+    ui.wait("Allow this new file?")
+    ui.tap("Don\u2019t allow")
+    unlock(ui)
+    ui.wait("Turned down")
+    ui.require(decided("e8", "discard") and not decided("e8", "apply"), "a change can be turned down")
+    stand_in_commander.propose(hub.changes, "e9", "Notes/new.md", None, b"hello\n")
+    ui.tap("Back to Access")
+    ui.wait("A change waits", seconds=60)
+    ui.adb("shell", "locksettings", "clear", "--old", PIN)
+    ui.tap("Look at it")
+    ui.wait("Allow this new file?")
+    ui.tap("Approve")
+    ui.wait("Set up approvals again")
+    ui.require((hub.changes / "e9.json").exists(), "removing the screen lock ends the key")
+    (hub.changes / "e9.json").unlink()
+    hub.run("no-approver", "phone")
+    ui.tap("Back to Access")
+    ui.wait("Connected")
+
+
 def service_running(ui):
     return "RemoteAccessService" in ui.adb("shell", "dumpsys", "activity", "services", ui.PKG)
 
@@ -146,6 +237,7 @@ def check(ui, program):
         ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
         ui.capture("dark-connected")
         ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(3)
+        approvals(ui, hub)
         blocked(ui, hub)
 
         ui.key("KEYCODE_HOME")

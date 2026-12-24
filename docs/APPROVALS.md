@@ -44,6 +44,6 @@ The hub can hold messages back or show the wrong computer name. It cannot make u
 
 ## Not finished
 
-- **No real fingerprint has been used yet.** The tests sign with real keys but stand in for Android's prompt. That part needs a phone.
+- **No real phone or fingerprint has been used yet.** Emulators with Android 11 and 16 use the real key storage and prompt with a PIN.
 - Commands are not covered. Commander asks for approval of file changes only.
 - The phone must have remote access on to hear about a change.
