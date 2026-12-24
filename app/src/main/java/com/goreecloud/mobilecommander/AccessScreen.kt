@@ -89,7 +89,7 @@ private fun Pairing(done: () -> Unit) {
             OutlinedTextField(text, { text = it.take(4_096); problem = null },
                 placeholder = { Text("mc1|…", fontFamily = FontFamily.Monospace) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                shape = MaterialTheme.shapes.medium, minLines = 3, maxLines = 4, isError = problem != null,
+                shape = MaterialTheme.shapes.medium, colors = fieldColors(), minLines = 3, maxLines = 4, isError = problem != null,
                 supportingText = { Text(stringResource(problem ?: R.string.pair_code_help)) },
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp).semantics { contentDescription = field })
             MainButton(stringResource(if (text.isBlank()) R.string.pair_paste else R.string.pair_now), Modifier.padding(top = 12.dp)) {

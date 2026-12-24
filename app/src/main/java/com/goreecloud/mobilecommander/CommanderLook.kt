@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -108,12 +109,17 @@ internal fun CommanderTheme(content: @Composable () -> Unit) {
 /** Large text gets its own arrangement, so nothing is squeezed onto one line. */
 internal val largeText: Boolean @Composable get() = LocalDensity.current.fontScale > 1.3f
 
+/** The color behind the clock. It stays while the page scrolls, so text never runs through the icons. */
+private val LocalBand = staticCompositionLocalOf<MutableState<Color>?> { null }
+
 /** Keeps the clock and battery icons readable on whatever color is behind them. */
 @Composable
 internal fun StatusIcons(over: Color) {
     val view = LocalView.current
+    val band = LocalBand.current
     val darkIcons = over.luminance() > 0.3f
     SideEffect {
+        band?.value = over
         val window = (view.context as? MainActivity)?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkIcons
     }
@@ -123,11 +129,12 @@ internal fun StatusIcons(over: Color) {
 
 internal enum class Art { ANSWERED, WAITING, RESTING, BLOCKED, LOST }
 
-/** Drawn in the icon's own 108-unit space, three times its size. The icon itself is not changed. */
+/** Drawn in the icon's own 108-unit space, about three times its size. The icon itself is not changed. */
 @Composable
-private fun CommandArt(art: Art, c: StateColors, modifier: Modifier) {
-    Canvas(modifier.size(298.dp, 226.dp)) {
-        val u = 3.dp.toPx()
+private fun CommandArt(art: Art, c: StateColors, tall: Boolean, modifier: Modifier) {
+    val unit = if (tall) 3.6.dp else 3.dp
+    Canvas(modifier.size(unit * 99.3f, unit * if (tall) 86f else 75.3f)) {
+        val u = unit.toPx()
         box(c.body, 87f, 36f, 6f, 15f, 3f, u)
         box(c.body, 45f, 13f, 45f, 82f, 12f, u)
         box(c.screen, 51f, 19f, 33f, 70f, 6.5f, u)
@@ -169,13 +176,14 @@ private fun DrawScope.arrow(x: Float, color: Color, u: Float) = line(color, 8f, 
 /** The top of a screen: what is happening, in words, color and artwork, with its one main action. */
 @Composable
 internal fun StateField(c: StateColors, art: Art, title: String, detail: String, modifier: Modifier = Modifier,
-                        action: String? = null, enabled: Boolean = true, onAction: () -> Unit = {}) {
+                        action: String? = null, enabled: Boolean = true, tall: Boolean = false, onAction: () -> Unit = {}) {
+    val height = if (tall) with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * 0.6f).toDp() } else 380.dp
     val ground by animateColorAsState(c.ground, label = "state")
     StatusIcons(c.ground)
-    Box(modifier.fillMaxWidth().heightIn(min = 380.dp).background(ground).clipToBounds()) {
-        CommandArt(art, c, Modifier.align(AbsoluteAlignment.BottomRight))
+    Box(modifier.fillMaxWidth().heightIn(min = height.coerceAtLeast(380.dp)).background(ground).clipToBounds()) {
+        CommandArt(art, c, tall, Modifier.align(AbsoluteAlignment.BottomRight))
         Column(Modifier.windowInsetsPadding(sides).statusBarsPadding()
-            .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = if (largeText) 200.dp else 168.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = if (tall) 290.dp else if (largeText) 200.dp else 168.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, color = c.text, style = if (title.length <= 9) MaterialTheme.typography.displayMediumEmphasized
                 else MaterialTheme.typography.displaySmallEmphasized,
@@ -203,9 +211,19 @@ private val sides: WindowInsets @Composable get() = WindowInsets.safeDrawing.onl
 /** One scrolling page. The space at the end keeps the last row clear of the floating bar. */
 @Composable
 internal fun Page(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
-        content()
-        Spacer(Modifier.navigationBarsPadding().height(if (largeText) 128.dp else 96.dp))
+    val canvas = MaterialTheme.colorScheme.background
+    val band = remember { mutableStateOf(Color.Transparent) }
+    Box(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            CompositionLocalProvider(LocalBand provides band) { content() }
+            Spacer(Modifier.navigationBarsPadding().height(if (largeText) 128.dp else 96.dp))
+        }
+        Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(band.value))
+        // What scrolls under the floating bar and Android's own buttons fades out instead of showing through.
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            Spacer(Modifier.fillMaxWidth().height(48.dp).background(Brush.verticalGradient(listOf(canvas.copy(alpha = 0f), canvas))))
+            Spacer(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(canvas))
+        }
     }
 }
 
@@ -339,6 +357,11 @@ internal fun Meter(share: Float) = Box(Modifier.fillMaxWidth().height(8.dp).clip
     .background(MaterialTheme.colorScheme.surfaceVariant)) {
     Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.primary))
 }
+
+@Composable
+internal fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    errorContainerColor = MaterialTheme.colorScheme.surfaceContainerLow)
 
 /** Figures that change should not shift the text around them. */
 internal val steadyFigures = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum", letterSpacing = (-1).sp)

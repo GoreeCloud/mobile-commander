@@ -24,7 +24,7 @@ internal fun SettingsScreen(privacy: ScreenPrivacy, version: String, notificatio
     Page {
         PageTitle(stringResource(R.string.place_settings))
         Body {
-            Group(stringResource(R.string.settings_privacy), top = 0)
+            Group(stringResource(R.string.settings_privacy), top = 12)
             LinkRow(Icons.screenshot, stringResource(R.string.screenshots), stringResource(privacy.mode.short)) { open(Place.SCREENSHOTS) }
             Rule()
             LinkRow(Icons.bell, stringResource(R.string.notifications), stringResource(
@@ -102,4 +102,4 @@ internal fun ReportScreen(environment: String, share: (String) -> Boolean, back:
 @Composable
 private fun Entry(value: String, label: Int, lines: Int, change: (String) -> Unit) =
     OutlinedTextField(value, change, Modifier.fillMaxWidth().padding(bottom = 12.dp), label = { Text(stringResource(label)) },
-        shape = MaterialTheme.shapes.medium, singleLine = lines == 1, minLines = lines)
+        shape = MaterialTheme.shapes.medium, colors = fieldColors(), singleLine = lines == 1, minLines = lines)

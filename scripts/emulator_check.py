@@ -157,8 +157,9 @@ def capture(name, pages=1):
     for _ in range(4):
         swipe(up=False)
     for page in range(1, pages + 1):
+        if page > 1:
+            swipe(up=True)
         snap(f"{name}-{page}" if pages > 1 else name)
-        swipe(up=True)
 
 
 def tour(look, pages=1):
@@ -224,7 +225,6 @@ def run():
     for step, button in ((1, "Continue"), (2, "Continue"), (3, "Start")):
         capture(f"light-setup-{step}")
         tap(button)
-    capture("light-pair")
     tour("light")
 
     read("Battery", "Storage space", "Device details", "Background limits")

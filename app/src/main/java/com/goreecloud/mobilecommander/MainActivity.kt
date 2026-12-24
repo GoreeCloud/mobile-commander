@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
             restored = ScreenshotMode.UNTIL_LEAVING.takeIf { savedInstanceState?.getBoolean(TEMPORARY_SCREENSHOTS) == true })
         savedInstanceState?.getString(PLACE)?.let { name -> place = Place.entries.find { it.name == name } ?: Place.ACCESS }
         enableEdgeToEdge()
+        window.isNavigationBarContrastEnforced = false // each page draws its own calm edge there
         guidancePreferences = getSharedPreferences("local_guidance_v1", MODE_PRIVATE)
         val stored = guidancePreferences.all
         guidance = GuidanceProgress.restore(stored["setup_step"], stored["tips_dismissed"])

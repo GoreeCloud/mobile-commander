@@ -19,9 +19,9 @@ internal fun SetupGuide(step: Int, replaying: Boolean, next: () -> Unit, back: (
     val last = step == GuidanceProgress.COMPLETE - 1
     Page {
         when (step) {
-            0 -> StateField(Good, Art.ANSWERED, stringResource(R.string.guide_welcome), stringResource(R.string.guide_welcome_detail))
-            1 -> StateField(Quiet, Art.RESTING, stringResource(R.string.guide_privacy), stringResource(R.string.guide_privacy_detail))
-            else -> StateField(NeedsYou, Art.WAITING, stringResource(R.string.guide_places), stringResource(R.string.guide_places_detail))
+            0 -> StateField(Good, Art.ANSWERED, stringResource(R.string.guide_welcome), stringResource(R.string.guide_welcome_detail), tall = true)
+            1 -> StateField(Quiet, Art.RESTING, stringResource(R.string.guide_privacy), stringResource(R.string.guide_privacy_detail), tall = true)
+            else -> StateField(NeedsYou, Art.WAITING, stringResource(R.string.guide_places), stringResource(R.string.guide_places_detail), tall = true)
         }
         Body {
             val progress = stringResource(R.string.guide_step, step + 1, GuidanceProgress.COMPLETE)
