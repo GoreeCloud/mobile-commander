@@ -18,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -78,6 +80,8 @@ private fun Pairing(done: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<Int?>(null) }
     val field = stringResource(R.string.pair_code_field)
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     Page {
         StateField(Quiet, Art.RESTING, stringResource(R.string.pair_title), stringResource(R.string.pair_detail))
         Body {
@@ -89,6 +93,8 @@ private fun Pairing(done: () -> Unit) {
                 supportingText = { Text(stringResource(problem ?: R.string.pair_code_help)) },
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp).semantics { contentDescription = field })
             MainButton(stringResource(if (text.isBlank()) R.string.pair_paste else R.string.pair_now), Modifier.padding(top = 12.dp)) {
+                focus.clearFocus()
+                keyboard?.hide() // or it would stay over the floating bar once the field is gone
                 // Android tells the owner whenever an app reads the clipboard. It happens only on this tap.
                 if (text.isBlank()) text = context.getSystemService(ClipboardManager::class.java)
                     ?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty().take(4_096)
