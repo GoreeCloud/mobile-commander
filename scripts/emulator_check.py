@@ -47,13 +47,18 @@ def nodes():
     raise RuntimeError("no readable screen")
 
 
+def area(node):
+    """The node and the middle of the part that can be seen, or None."""
+    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
+    return (node, (x1 + x2) // 2, (y1 + y2) // 2) if x2 > x1 and y2 > y1 else None
+
+
 def match(items, text, prefix=False):
     for node in items:
         for value in (node.get("text", ""), node.get("content-desc", "")):
             if value == text or (prefix and value.startswith(text)):
-                x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
-                if x2 > x1 and y2 > y1:
-                    return node, (x1 + x2) // 2, (y1 + y2) // 2
+                if hit := area(node):
+                    return hit
     return None
 
 
@@ -97,10 +102,21 @@ def tap(text, prefix=False):
 
 
 def go(*places):
-    """Use the floating bar or a Back arrow. Both stay in one spot, so there is no need to scroll."""
+    """Use the floating bar or a Back arrow. Both stay in one spot, so there is no need to scroll.
+
+    On Android 11 the screen reader tool leaves out the bottom strip of a full-height screen, and with it
+    the labels of the bar. The upper part of each button is still there, so tap that instead.
+    """
     for place in places:
         items = nodes()
-        hits = [hit for node in items if (hit := match([node], place))]
+        parent = {child: node for node in items for child in node}
+        hits = []
+        for node in items:
+            if place in (node.get("text"), node.get("content-desc")):
+                while node is not None and not (hit := area(node)):
+                    node = parent.get(node)
+                if node is not None:
+                    hits.append(hit)
         if not hits:
             raise AssertionError(f"not on screen: {place}")
         _, x, y = max(hits, key=lambda hit: hit[2]) if place != "Back" else hits[0]
