@@ -82,7 +82,7 @@ private fun Result(capability: Capability, reading: Reading) {
         is Reading.Storage -> {
             val room = reading.capacity
             Figure(label, room?.let { stringResource(R.string.storage_of, size(it.total)) },
-                room?.let { stringResource(R.string.storage_free, size(it.available)) } ?: unknown) {
+                room?.let { stringResource(R.string.storage_used, size(it.unavailable)) } ?: unknown) {
                 room?.let { Meter(it.unavailable.toFloat() / it.total) }
             }
         }

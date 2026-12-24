@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -122,6 +123,8 @@ private fun Paired(choices: RemoteChoices, open: (Place) -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { turnOn() }
     val phase = remote.shown
     val turnOff = stringResource(R.string.remote_turn_off_short)
+    val approvals = remote.approvals
+    val deciding = approvals.setup != Approvals.Setup.OFF
 
     Page {
         when {
@@ -134,14 +137,17 @@ private fun Paired(choices: RemoteChoices, open: (Place) -> Unit) {
                 val end = ending(remote.end)
                 StateField(if (end == null || remote.end == RemoteAccess.End.TIME_UP) Quiet else NeedsYou, Art.RESTING,
                     stringResource(R.string.remote_off),
-                    stringResource(end ?: if (allowed.isEmpty()) R.string.remote_off_choose else R.string.remote_off_detail),
-                    action = stringResource(R.string.remote_turn_on), enabled = allowed.isNotEmpty()) {
+                    stringResource(end ?: if (allowed.isEmpty() && !deciding) R.string.remote_off_choose else R.string.remote_off_detail),
+                    action = stringResource(R.string.remote_turn_on), enabled = allowed.isNotEmpty() || deciding) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                         ask.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else turnOn()
                 }
             }
+            phase == RemoteAccess.Phase.CONNECTED && approvals.waiting > 0 -> StateField(NeedsYou, Art.WAITING,
+                pluralStringResource(R.plurals.change_waits, approvals.waiting, approvals.waiting), stringResource(R.string.change_waits_detail),
+                action = stringResource(R.string.change_look)) { open(Place.CHANGE) }
             phase == RemoteAccess.Phase.CONNECTED -> {
                 val count = stringArrayResource(R.array.remote_can_read)[allowed.size]
                 val last = remote.lastRead?.let {
@@ -197,6 +203,14 @@ private fun Paired(choices: RemoteChoices, open: (Place) -> Unit) {
                     Rule()
                     LinkRow(Icons.timer, stringResource(R.string.stays_on),
                         stringResource(if (choices.unlimited) R.string.stays_on_always else R.string.stays_on_hour)) { open(Place.STAYS_ON) }
+                    Rule()
+                    LinkRow(Icons.approve, stringResource(R.string.approvals), stringResource(when (approvals.setup) {
+                        Approvals.Setup.OFF -> R.string.approvals_off
+                        Approvals.Setup.OFFERED -> R.string.approvals_compare
+                        Approvals.Setup.CONFIRMED -> R.string.approvals_on
+                    })) { open(Place.APPROVALS) }
+                    if (phase == RemoteAccess.Phase.CONNECTED && approvals.waiting > 0)
+                        OtherButton(stringResource(R.string.remote_turn_off), Modifier.padding(top = 16.dp)) { remote.stop() }
                 }
             }
         }

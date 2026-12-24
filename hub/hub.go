@@ -62,11 +62,16 @@ type Hub struct {
 	links           map[string]*link
 	asked           map[string]*question
 	strangers       map[string]time.Time
+	commander       *Commander        // nil while approvals are off
+	offers          map[string]string // approval keys that wait for the owner, by phone name
+	news            news
+	changed         chan struct{} // closed when news changes
 }
 
 func newHub(s *Store) *Hub {
 	return &Hub{store: s, poll: 40 * time.Second, hand: 4 * time.Second, ans: 15 * time.Second,
-		links: map[string]*link{}, asked: map[string]*question{}, strangers: map[string]time.Time{}}
+		links: map[string]*link{}, asked: map[string]*question{}, strangers: map[string]time.Time{},
+		offers: map[string]string{}, news: news{Tag: "none"}, changed: make(chan struct{})}
 }
 
 func (h *Hub) tls() (*tls.Config, error) {
@@ -141,6 +146,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	l := h.link(p.Key)
 	h.touch(l)
+	if h.approvals(w, r, p) {
+		return
+	}
 	switch r.Method + " " + r.URL.Path {
 	case "GET /v1/hello": // answers at once, so the phone can show that it is connected
 		w.WriteHeader(http.StatusNoContent)
@@ -148,22 +156,44 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		newer := h.turn(l)
 		timer := time.NewTimer(h.poll)
 		defer timer.Stop()
-		select {
-		case q := <-l.next:
-			// Approval may have been withdrawn while the phone waited.
-			if _, still := h.phone(r); !still {
-				http.Error(w, "not approved", http.StatusForbidden)
+		// A phone that may decide changes says what it knows, and is told when that is out of date.
+		known, wants := r.URL.Query()["waiting"]
+		wants = wants && p.ApprovalKey != "" && h.commander != nil
+		for {
+			n, changed := h.latest()
+			if !wants {
+				changed = nil
+			} else if n.Tag != known[0] {
+				// The owner may have ended this right while the phone waited.
+				if now, still := h.phone(r); !still || now.ApprovalKey == "" {
+					http.Error(w, "not approved", http.StatusForbidden)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(n)
+				h.touch(l)
 				return
 			}
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]string{"id": q.id, "read": q.what})
-		case <-timer.C:
-			w.WriteHeader(http.StatusNoContent)
-		case <-newer:
-			w.WriteHeader(http.StatusNoContent)
-		case <-r.Context().Done():
+			select {
+			case <-changed:
+				continue
+			case q := <-l.next:
+				// Approval may have been withdrawn while the phone waited.
+				if _, still := h.phone(r); !still {
+					http.Error(w, "not approved", http.StatusForbidden)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(map[string]string{"id": q.id, "read": q.what})
+			case <-timer.C:
+				w.WriteHeader(http.StatusNoContent)
+			case <-newer:
+				w.WriteHeader(http.StatusNoContent)
+			case <-r.Context().Done():
+			}
+			h.touch(l)
+			return
 		}
-		h.touch(l)
 	case "POST /v1/result":
 		var body struct {
 			ID string `json:"id"`

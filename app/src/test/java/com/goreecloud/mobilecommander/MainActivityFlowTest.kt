@@ -1,6 +1,7 @@
 package com.goreecloud.mobilecommander
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
@@ -34,7 +35,11 @@ import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowSystemClock
 import java.io.IOException
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
 import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -48,7 +53,12 @@ class MainActivityFlowTest {
 
     private val keys = FakeKeys()
 
-    @Before fun fakeKeys() { context.remote.keys = keys }
+    private val approvalKeys = FakeApprovalKeys()
+
+    @Before fun fakeKeys() {
+        context.remote.keys = keys
+        context.remote.approvals.keys = approvalKeys
+    }
 
     @After fun close() {
         context.remote.unpair()
@@ -58,7 +68,11 @@ class MainActivityFlowTest {
     /** Android's key storage does not exist here. The real one is checked on emulators and a phone. */
     private class FakeKeys : RemoteKeys {
         var public: ByteArray? = null
-        val questions = LinkedBlockingQueue<HubConnection.Question>()
+        val questions = LinkedBlockingQueue<HubConnection.Message>()
+        @Volatile var confirmed = false
+        @Volatile var offered: String? = null
+        val desk = FakeDesk()
+        override fun approvals(hub: RemoteHub): ApprovalHub = desk
         val answers = LinkedBlockingQueue<String>()
         @Volatile var connections = 0
         @Volatile var failure: IOException? = null
@@ -69,11 +83,182 @@ class MainActivityFlowTest {
             connections++
             return object : HubConnection {
                 override fun hello() { failure?.let { throw it } }
-                override fun next() = questions.poll(50, TimeUnit.MILLISECONDS)
+                override fun next(known: String?) = questions.poll(50, TimeUnit.MILLISECONDS)
+                override fun offer(key: String) = confirmed.also { offered = key }
                 override fun answer(id: String, status: String, text: String) { answers += "$id $status $text" }
                 override fun close() = Unit
             }
         }
+    }
+
+    /** Signs with a real key, but asks nobody for a fingerprint. */
+    private class FakeApprovalKeys : ApprovalKeys {
+        var pair: java.security.KeyPair? = null
+        var noLock = false
+        var result: ApprovalKeys.Result? = null
+        var asked = 0
+        override fun create(): ByteArray {
+            if (noLock) error("no screen lock")
+            return KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair().also { pair = it }.public.encoded
+        }
+        override fun publicKey() = pair?.public?.encoded
+        override fun delete() { pair = null }
+        override fun sign(activity: Activity, title: String, text: () -> String, done: (ApprovalKeys.Result) -> Unit) {
+            asked++
+            done(result ?: text().let { words -> ApprovalKeys.Result.Signed(words,
+                Signature.getInstance("SHA256withECDSA").run { initSign(pair!!.private); update(words.toByteArray()); sign() }) })
+        }
+    }
+
+    private class FakeDesk : ApprovalHub {
+        val waiting = mutableListOf<String>()
+        val statements = mutableMapOf<String, String>()
+        val parts = mutableMapOf<String, ByteArray>()
+        val decisions = mutableListOf<List<String>>()
+        @Volatile var failure: IOException? = null
+        fun add(change: String, before: String?, after: String?, statement: (String) -> String = { it }) {
+            before?.let { parts["$change before"] = it.toByteArray() }
+            after?.let { parts["$change after"] = it.toByteArray() }
+            statements[change] = statement(ChangeRequestTest.statement(change, before?.toByteArray(), after?.toByteArray()))
+            waiting.add(0, change)
+        }
+        override fun changes(): ApprovalHub.Waiting { failure?.let { throw it }; return ApprovalHub.Waiting("Home Server", waiting.toList()) }
+        override fun statement(change: String) = statements.getValue(change)
+        override fun contents(change: String, part: String, most: Int) = parts["$change $part"]
+        override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String) {
+            failure?.let { throw it }
+            decisions += listOf(change, decision.word, until, signature)
+            waiting.remove(change)
+        }
+    }
+
+    private fun setUpApprovals(): ServiceController<RemoteAccessService> {
+        keys.confirmed = true
+        launch(setupDone = true)
+        shadowOf(context as Application).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        pair()
+        press("Approve changes")
+        press("Set up approvals")
+        press("Back", described = true)
+        press("Turn on")
+        return startedService()
+    }
+
+    @Test fun approvalsAloneAreEnoughToTurnOnAndNeedTheHubsYes() {
+        keys.confirmed = false
+        launch(setupDone = true)
+        shadowOf(context as Application).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        pair()
+        compose.onNodeWithText("Turn on").performScrollTo().assertIsNotEnabled()
+        press("Approve changes")
+        approvalKeys.noLock = true
+        press("Set up approvals")
+        shown("Android could not make the key. Set a screen lock on this phone, then try again.")
+        approvalKeys.noLock = false
+        press("Set up approvals")
+        shown(codeOnScreen(checkCode(approvalKeys.publicKey()!!)))
+        press("Back", described = true)
+        shown("Compare codes")
+        press("Turn on")
+        val service = startedService()
+        eventually("Connected")
+        assertEquals(hex(approvalKeys.publicKey()!!), keys.offered)
+        keys.confirmed = true
+        eventually("On")
+        press("Approve changes")
+        press("Stop approving on this phone")
+        assertNull(approvalKeys.pair)
+        service.destroy()
+    }
+
+    @Test fun aWaitingChangeIsShownSignedAndSent() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        keys.desk.add("e7", "one\ntwo\n", "one\n2\n")
+        keys.desk.add("e8", null, "new\n")
+        keys.questions += HubConnection.Changes("a1", 2)
+        eventually("2 changes wait")
+        val notice = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.map { it.extras.getString(Notification.EXTRA_TITLE) }
+        assertTrue(notice.toString(), "2 changes wait" in notice)
+        press("Look at it")
+        eventually("Allow this edit?")
+        shown("plan.txt")
+        shown("shared / notes")
+        shown("- two")
+        shown("+ 2")
+        shown("1 more change waits after this one.")
+        assertEquals(0, approvalKeys.asked)
+        press("Approve")
+        eventually("Done")
+        val (change, decision, until, signature) = keys.desk.decisions.single()
+        assertEquals("e7" to "apply", change to decision)
+        assertTrue(Duration.between(Instant.now(), Instant.parse(until)).seconds in 60..120)
+        val signed = keys.desk.statements["e7"] + "decision: apply\nuntil: $until\n"
+        assertTrue(Signature.getInstance("SHA256withECDSA").run { initVerify(approvalKeys.pair!!.public); update(signed.toByteArray()); verify(unhex(signature)!!) })
+        press("Next change")
+        eventually("Allow this new file?")
+        press("Don’t allow")
+        eventually("Turned down")
+        assertEquals("discard", keys.desk.decisions.last()[1])
+        service.destroy()
+    }
+
+    @Test fun nothingIsSentWithoutTheFingerprintOrForAnAlteredChange() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        keys.desk.add("e7", "one\n", "two\n")
+        keys.questions += HubConnection.Changes("a1", 1)
+        eventually("A change waits")
+        press("Look at it")
+        eventually("Allow this edit?")
+        approvalKeys.result = ApprovalKeys.Result.Cancelled
+        press("Approve")
+        shown("Allow this edit?")
+        assertTrue(keys.desk.decisions.isEmpty())
+        press("Decide later")
+        keys.desk.parts["e7 after"] = "evil\n".toByteArray()
+        press("Look at it")
+        eventually("Don’t trust this")
+        absent("Approve")
+        press("Back to Access")
+        keys.desk.parts["e7 after"] = "two\n".toByteArray()
+        keys.desk.statements["e7"] = keys.desk.statements.getValue("e7") + "extra: 1\n"
+        press("Look at it")
+        eventually("Don’t trust this")
+        absent("Approve")
+        service.destroy()
+    }
+
+    @Test fun removingAsksTwiceAndALostAnswerIsNotCalledDone() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        keys.desk.add("e7", "one\n", null)
+        keys.questions += HubConnection.Changes("a1", 1)
+        eventually("A change waits")
+        press("Look at it")
+        eventually("Allow this removal?")
+        shown("This removes the file.")
+        absent("Yes, I am sure")
+        press("Approve…")
+        assertEquals(0, approvalKeys.asked)
+        keys.desk.failure = IOException("lost")
+        press("Yes, I am sure")
+        eventually("Not sure it arrived")
+        keys.desk.failure = ApprovalHub.Away()
+        press("Try again")
+        eventually("Can’t get the change")
+        keys.desk.failure = ApprovalHub.Refused("The file changed meanwhile.")
+        press("Try again")
+        eventually("The file changed meanwhile.")
+        service.destroy()
+    }
+
+    @Test fun unpairingAlsoDeletesTheApprovalKey() {
+        setUpApprovals().destroy()
+        assertNotNull(approvalKeys.pair)
+        context.remote.unpair()
+        assertNull(approvalKeys.pair)
+        assertEquals(Approvals.Setup.OFF, RemoteChoices(context).approvals)
     }
 
     private fun pair() {
@@ -631,7 +816,8 @@ class MainActivityFlowTest {
         val requested = info.requestedPermissions.orEmpty()
             .filterNot { it.startsWith(context.packageName) }.toSet()
         assertEquals(setOf(Manifest.permission.INTERNET, Manifest.permission.ACCESS_NETWORK_STATE, Manifest.permission.FOREGROUND_SERVICE,
-            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE", "android.permission.POST_NOTIFICATIONS"), requested)
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE", "android.permission.POST_NOTIFICATIONS",
+            "android.permission.USE_BIOMETRIC", "android.permission.HIDE_OVERLAY_WINDOWS"), requested)
         val service = info.services!!.single()
         assertEquals(RemoteAccessService::class.java.name, service.name)
         assertFalse(service.exported)
@@ -671,7 +857,8 @@ class MainActivityFlowTest {
     private fun checkEveryScreen() {
         checkControls(4) // three places and the pairing field; the button names itself by what is entered
         pair()
-        checkControls(9)
+        checkControls(10)
+        go("Approve changes"); checkControls(2); press("Back", described = true)
         go("Stays on"); checkControls(3); press("Back", described = true)
         go("Inspect"); checkControls(10)
         go("Battery", "Storage space", "Device details", "Background limits", "Read 4 details"); checkControls(5)

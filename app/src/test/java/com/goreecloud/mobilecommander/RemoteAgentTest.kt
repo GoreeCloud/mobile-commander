@@ -14,7 +14,7 @@ class RemoteAgentTest {
     private val read = mutableListOf<Capability>()
 
     /** Each step is one call to the hub. The owner stops when the steps run out. */
-    private inner class Hub(private vararg val steps: () -> HubConnection.Question?) : HubConnection {
+    private inner class Hub(private vararg val steps: () -> HubConnection.Message?) : HubConnection {
         lateinit var grant: RemoteGrant
         var step = 0
         var closed = false
@@ -26,7 +26,12 @@ class RemoteAgentTest {
         }
         private val failures = mutableMapOf<Int, IOException>()
         fun failing(at: Int, error: IOException) = apply { failures[at] = error }
-        override fun next(): HubConnection.Question? {
+        val known = mutableListOf<String?>()
+        var confirms: () -> Boolean = { false }
+        val offers = mutableListOf<String>()
+        override fun offer(key: String): Boolean { offers += key; return confirms() }
+        override fun next(known: String?): HubConnection.Message? {
+            this.known += known
             if (step == steps.size) { grant.stop(); return null }
             return steps[step++]()
         }
@@ -152,6 +157,46 @@ class RemoteAgentTest {
     /** The hub's own test computes the same code for the same bytes. */
     @Test fun checkCodeMatchesTheHub() {
         assertEquals(EXPECTED, checkCode("phone".toByteArray()))
+    }
+
+    private fun approve(hub: Hub, key: () -> String?): Pair<List<Boolean>, List<Int>> {
+        val told = mutableListOf<Boolean>()
+        val counts = mutableListOf<Int>()
+        hub.grant = RemoteGrant(emptySet(), null) { now }
+        RemoteAgent(hub, hub.grant, { "" }, states::add, read::add, pauses::add, key, told::add, counts::add).run()
+        return told to counts
+    }
+
+    @Test fun approverHearsAboutChangesOnlyOnceConfirmed() {
+        val hub = Hub({ null }, { HubConnection.Changes("a1", 2) }, { null }, { HubConnection.Changes("none", 0) }, { null })
+        hub.confirms = { hub.offers.size > 1 }
+        val (told, counts) = approve(hub) { "key" }
+        assertEquals(listOf(false, true), told)
+        assertEquals(listOf(null, "none", "a1", "a1", "none"), hub.known.take(5))
+        assertEquals(listOf(2, 0), counts)
+        assertEquals(2, hub.offers.size) // once confirmed, not again on the same connection
+    }
+
+    @Test fun withoutApprovalsTheHubIsAskedAsBefore() {
+        val hub = Hub({ null })
+        assertEquals(emptyList<Boolean>() to emptyList<Int>(), approve(hub) { null })
+        assertTrue(hub.offers.isEmpty())
+        assertTrue(hub.known.all { it == null })
+    }
+
+    @Test fun anOlderHubWithoutApprovalsStillWorks() {
+        val hub = Hub({ null })
+        hub.confirms = { throw HubConnection.Unsupported() }
+        assertEquals(listOf(false), approve(hub) { "key" }.first.distinct())
+        assertEquals(listOf(State.CONNECTED), states)
+    }
+
+    @Test fun endingApprovalsStopsTheNews() {
+        var key: String? = "key"
+        val hub = Hub({ HubConnection.Changes("a1", 1) }, { key = null; null }, { null })
+        hub.confirms = { true }
+        assertEquals(listOf(1, 0), approve(hub) { key }.second)
+        assertNull(hub.known.last())
     }
 
     companion object {

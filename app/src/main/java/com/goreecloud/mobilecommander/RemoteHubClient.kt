@@ -4,7 +4,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.Proxy
 import java.net.URL
 import java.security.GeneralSecurityException
@@ -26,6 +28,8 @@ internal interface RemoteKeys {
     fun publicKey(): ByteArray?
     fun delete()
     fun connect(hub: RemoteHub): HubConnection
+    /** A connection of its own, because the other one is nearly always waiting for a question. */
+    fun approvals(hub: RemoteHub): ApprovalHub
 }
 
 internal class AndroidRemoteKeys : RemoteKeys {
@@ -44,7 +48,10 @@ internal class AndroidRemoteKeys : RemoteKeys {
     override fun publicKey(): ByteArray? = store().getCertificate(ALIAS)?.publicKey?.encoded
     override fun delete() { store().run { if (containsAlias(ALIAS)) deleteEntry(ALIAS) } }
 
-    override fun connect(hub: RemoteHub): HubConnection {
+    override fun connect(hub: RemoteHub): HubConnection = client(hub)
+    override fun approvals(hub: RemoteHub): ApprovalHub = client(hub)
+
+    private fun client(hub: RemoteHub): RemoteHubClient {
         val mine = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store(), null) }
         // Only this hub's certificate is trusted, not the certificates built into Android.
         val only = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
@@ -62,16 +69,57 @@ internal class AndroidRemoteKeys : RemoteKeys {
     }
 }
 
-internal class RemoteHubClient(private val address: String, private val sockets: SSLSocketFactory) : HubConnection {
+internal class RemoteHubClient(private val address: String, private val sockets: SSLSocketFactory) : HubConnection, ApprovalHub {
     @Volatile private var current: HttpsURLConnection? = null
     @Volatile private var closed = false
 
     override fun hello() { call("GET", "/v1/hello", null) }
 
-    override fun next(): HubConnection.Question? = call("GET", "/v1/next", null)?.let {
-        try { HubConnection.Question(it.getString("id"), it.getString("read")) }
-        catch (e: JSONException) { throw IOException(e) }
+    override fun next(known: String?): HubConnection.Message? =
+        call("GET", if (known == null) "/v1/next" else "/v1/next?waiting=$known", null)?.let {
+            read(it) {
+                if (has("waiting")) HubConnection.Changes(getString("waiting").also(::plain), getInt("count").coerceIn(0, 100))
+                else HubConnection.Question(getString("id"), getString("read"))
+            }
+        }
+
+    override fun offer(key: String): Boolean =
+        call("POST", "/v1/approval-key", JSONObject().put("key", key))?.let { read(it) { getBoolean("confirmed") } } ?: false
+
+    override fun changes(): ApprovalHub.Waiting = read(ask("/v1/changes")) {
+        val names = getJSONArray("changes")
+        ApprovalHub.Waiting(visible(getString("device")).take(64), (0 until names.length()).map { names.getString(it).also(::plain) })
     }
+
+    override fun statement(change: String): String = read(ask("/v1/changes/${plain(change)}")) { getString("statement") }
+
+    override fun contents(change: String, part: String, most: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        while (true) {
+            val piece = ask("/v1/changes/${plain(change)}/$part?offset=${out.size()}")
+            val (size, data, next) = read(piece) { Triple(getInt("size"), unhex(getString("hex")) ?: throw IOException("not hexadecimal"),
+                if (isNull("next_offset")) null else getInt("next_offset")) }
+            if (size > most) return null
+            out.write(data)
+            if (out.size() > most) throw IOException("too large")
+            if (next == null) return out.toByteArray()
+            if (data.isEmpty() || next != out.size()) throw IOException("out of order")
+        }
+    }
+
+    override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String) {
+        ask("/v1/decision", JSONObject().put("change", change).put("decision", decision.word).put("until", until).put("signature", signature))
+    }
+
+    private fun ask(path: String, body: JSONObject? = null) =
+        call(if (body == null) "GET" else "POST", path, body, MOST_CHANGE) ?: throw IOException("empty reply")
+
+    private fun <T> read(from: JSONObject, take: JSONObject.() -> T): T =
+        try { from.take() } catch (e: JSONException) { throw IOException(e) }
+
+    /** Names from the hub go into an address, so they may hold only letters and digits. */
+    private fun plain(name: String): String =
+        name.also { if (it.isEmpty() || it.length > 32 || !it.all { c -> c in 'a'..'z' || c in '0'..'9' }) throw IOException("bad name") }
 
     override fun answer(id: String, status: String, text: String) {
         call("POST", "/v1/result", JSONObject().put("id", id).put("status", status).put("text", text.take(MOST)))
@@ -83,7 +131,8 @@ internal class RemoteHubClient(private val address: String, private val sockets:
         current?.disconnect()
     }
 
-    private fun call(method: String, path: String, body: JSONObject?): JSONObject? {
+    private fun call(method: String, path: String, body: JSONObject?, most: Int = MOST): JSONObject? {
+        val approving = most != MOST
         val connection = URL("https://$address$path").openConnection(Proxy.NO_PROXY) as HttpsURLConnection
         current = connection
         try {
@@ -102,19 +151,12 @@ internal class RemoteHubClient(private val address: String, private val sockets:
                 connection.outputStream.use { it.write(data) }
             }
             return when (connection.responseCode) {
-                200 -> connection.inputStream.use { input ->
-                    val data = ByteArray(MOST + 1)
-                    var size = 0
-                    while (size < data.size) {
-                        val count = input.read(data, size, data.size - size)
-                        if (count < 0) break
-                        size += count
-                    }
-                    if (size > MOST) throw IOException("too large")
-                    try { JSONObject(String(data, 0, size)) } catch (e: JSONException) { throw IOException(e) }
-                }
-                // 409: the hub stopped waiting for this answer.
-                204, 409 -> null
+                200 -> connection.inputStream.use { json(it, most) }
+                204 -> null
+                // The hub stopped waiting for an answer, or Commander said no to a decision.
+                409 -> if (approving) throw ApprovalHub.Refused(visible((connection.errorStream ?: throw IOException("no reason")).use { json(it, MOST) }.optString("refused")).take(300)) else null
+                404 -> throw HubConnection.Unsupported()
+                502 -> throw ApprovalHub.Away()
                 403 -> throw HubConnection.NotApproved()
                 else -> throw IOException("unexpected reply")
             }
@@ -128,5 +170,21 @@ internal class RemoteHubClient(private val address: String, private val sockets:
         }
     }
 
-    private companion object { const val MOST = 4_096 }
+    private fun json(input: InputStream, most: Int): JSONObject {
+        val data = ByteArrayOutputStream()
+        val piece = ByteArray(16_384)
+        while (true) {
+            val count = input.read(piece)
+            if (count < 0) break
+            data.write(piece, 0, count)
+            if (data.size() > most) throw IOException("too large")
+        }
+        return try { JSONObject(data.toString("UTF-8")) } catch (e: JSONException) { throw IOException(e) }
+    }
+
+    private companion object {
+        const val MOST = 4_096
+        /** One piece of a file is at most 256 KiB, written in hexadecimal. */
+        const val MOST_CHANGE = 600_000
+    }
 }

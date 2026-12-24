@@ -67,13 +67,20 @@ internal class RemoteGrant(allowed: Set<Capability>, limitMillis: Long?, private
 
 /** The phone always calls the hub. Nothing listens on the phone. */
 internal interface HubConnection {
-    class Question(val id: String, val read: String)
+    sealed interface Message
+    class Question(val id: String, val read: String) : Message
+    /** The set of changes that wait for the owner is now another one. */
+    class Changes(val tag: String, val count: Int) : Message
+    /** An older hub that does not know this request. */
+    class Unsupported : IOException()
     class NotApproved : IOException()
     class WrongHub : IOException()
     /** Returns at once if the hub has approved this phone. */
     fun hello()
-    /** Waits for the next question. Null means there was none this time. */
-    fun next(): Question?
+    /** Waits for the next message. Null means there was none this time. [known] is the last tag, for an approver. */
+    fun next(known: String?): Message?
+    /** Offers this phone's approval key. True once the owner has confirmed that key on the hub. */
+    fun offer(key: String): Boolean
     fun answer(id: String, status: String, text: String)
     fun close()
 }
@@ -86,7 +93,15 @@ internal class RemoteAgent(
     private val report: (State) -> Unit,
     private val answered: (Capability) -> Unit,
     private val pause: (Long) -> Unit,
+    /** The approval key to offer, or null while the owner has not set up approvals. */
+    private val approvalKey: () -> String? = { null },
+    private val approver: (Boolean) -> Unit = {},
+    private val changes: (Int) -> Unit = {},
 ) {
+    private var known = NOTHING
+    private var confirmed = false
+    private var offered: String? = null
+
     enum class State { CALLING, CONNECTED, NOT_APPROVED, UNREACHABLE, WRONG_HUB }
 
     fun run() {
@@ -100,10 +115,16 @@ internal class RemoteAgent(
                     connected = true
                     wait = FIRST_WAIT
                     report(State.CONNECTED)
+                    offered = null
                 }
-                val question = hub.next()
+                offer()
+                val message = hub.next(known.takeIf { confirmed })
                 if (!grant.active()) break
-                if (question != null) serve(question) else pause(BETWEEN_CALLS)
+                when (message) {
+                    is HubConnection.Question -> serve(message)
+                    is HubConnection.Changes -> { known = message.tag; changes(message.count) }
+                    null -> pause(BETWEEN_CALLS)
+                }
             } catch (_: HubConnection.WrongHub) {
                 report(State.WRONG_HUB)
                 break
@@ -122,6 +143,20 @@ internal class RemoteAgent(
         hub.close()
     }
 
+    /** Asked again on every round until the owner has confirmed the key, then once for each connection. */
+    private fun offer() {
+        val key = approvalKey()
+        if (key == null) {
+            if (confirmed || known != NOTHING) { confirmed = false; known = NOTHING; changes(0) }
+            offered = null
+            return
+        }
+        if (confirmed && offered == key) return
+        confirmed = try { hub.offer(key) } catch (_: HubConnection.Unsupported) { false }
+        offered = key
+        approver(confirmed)
+    }
+
     private fun serve(question: HubConnection.Question) {
         val capability = READS[question.read]
         if (capability == null || !grant.permits(capability)) {
@@ -138,6 +173,8 @@ internal class RemoteAgent(
     companion object {
         val READS = mapOf("battery" to Capability.BATTERY_STATUS, "storage" to Capability.STORAGE_SUMMARY,
             "device" to Capability.DEVICE_INFO, "background" to Capability.BACKGROUND_LIMITS)
+        /** The hub's tag while no change waits. */
+        const val NOTHING = "none"
         const val BETWEEN_CALLS = 250L
         const val APPROVAL_WAIT = 5_000L
         const val FIRST_WAIT = 5_000L

@@ -72,7 +72,10 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
             val agent = RemoteAgent(connection, allowed, diagnostics::collect,
                 report = { state -> main.post { show(state) } },
                 answered = { capability -> main.post { note(RemoteAccess.LastRead(capability, System.currentTimeMillis())) } },
-                pause = { millis -> try { Thread.sleep(millis) } catch (_: InterruptedException) { } })
+                pause = { millis -> try { Thread.sleep(millis) } catch (_: InterruptedException) { } },
+                approvalKey = { remote.approvals.offer() },
+                approver = { yes -> main.post { if (grant?.active() == true) remote.approvals.confirmed(yes) } },
+                changes = { count -> main.post { waiting(count) } })
             getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network, main)
             watching = true
             worker = thread(name = "remote-access", isDaemon = true) { agent.run() }
@@ -141,6 +144,14 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
         refresh()
     }
 
+    /** Tells the owner that something waits, never what: notifications can show on a locked screen. */
+    private fun waiting(count: Int) {
+        if (grant?.active() != true) return
+        val more = count > remote.approvals.waiting
+        remote.approvals.told(count)
+        if (count == 0) manager(this).cancel(CHANGES) else if (more) manager(this).notify(CHANGES, changeNotification(count))
+    }
+
     private fun refresh() { if (canNotify(this)) manager(this).notify(NOTIFICATION, notification()) }
 
     override fun finish() {
@@ -148,6 +159,7 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
         if (watching) getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         watching = false
         remote.blocked = false
+        manager(this).cancel(CHANGES)
         grant?.stop()
         worker?.interrupt()
         // Closing a socket is network work, which Android forbids on the main thread.
@@ -160,6 +172,21 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
     override fun onDestroy() {
         if (remote.runtime === this) remote.stop(RemoteAccess.End.FAILED)
         super.onDestroy()
+    }
+
+    private fun changeNotification(count: Int): Notification {
+        manager(this).createNotificationChannel(NotificationChannel(CHANGES_CHANNEL, getString(R.string.approvals),
+            NotificationManager.IMPORTANCE_HIGH))
+        val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN_CHANGE)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(this, CHANGES_CHANNEL)
+            .setSmallIcon(R.drawable.commander_notification)
+            .setContentTitle(resources.getQuantityString(R.plurals.change_waits, count, count))
+            .setContentText(getString(R.string.change_waits_line))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .build()
     }
 
     private fun notification(): Notification {
@@ -190,6 +217,8 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
         private const val STOP = "com.goreecloud.mobilecommander.STOP_REMOTE_ACCESS"
         private const val CHANNEL = "remote_access"
         private const val NOTIFICATION = 1
+        private const val CHANGES_CHANNEL = "changes"
+        private const val CHANGES = 2
         private const val CHECK_MILLIS = 5_000L
         const val LIMIT_MILLIS = 60 * 60_000L
         private fun limit(unlimited: Boolean) = LIMIT_MILLIS.takeUnless { unlimited }
