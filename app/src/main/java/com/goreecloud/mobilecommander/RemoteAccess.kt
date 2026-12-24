@@ -39,7 +39,7 @@ internal class RemoteChoices(context: Context) {
  * notification while on, and over at once when stopped. Used on the main thread only.
  */
 internal class RemoteAccess(private val app: Context) {
-    enum class Phase { OFF, CALLING, CONNECTED, NOT_APPROVED, UNREACHABLE }
+    enum class Phase { OFF, CALLING, CONNECTED, NOT_APPROVED, UNREACHABLE, BLOCKED }
     enum class End { NONE, OWNER, TIME_UP, WRONG_HUB, FAILED, REFUSED }
     class LastRead(val capability: Capability, val atMillis: Long)
 
@@ -47,11 +47,18 @@ internal class RemoteAccess(private val app: Context) {
     interface Runtime {
         val attempt: AgentLifecycle.Attempt?
         fun health(): AgentLifecycle.Health
+        fun choose(allowed: Set<Capability>)
+        fun stayOn(unlimited: Boolean)
         fun finish()
     }
 
     var phase by mutableStateOf(Phase.OFF)
         internal set
+    /** Android blocks every connection of this app, so neither the hub nor the private network can help. */
+    var blocked by mutableStateOf(false)
+        internal set
+    /** [phase] as the owner should see it. A block only explains a call that is not getting through. */
+    val shown: Phase get() = if (blocked && (phase == Phase.CALLING || phase == Phase.UNREACHABLE)) Phase.BLOCKED else phase
     var end by mutableStateOf(End.NONE)
         internal set
     var lastRead by mutableStateOf<LastRead?>(null)
@@ -114,6 +121,17 @@ internal class RemoteAccess(private val app: Context) {
         boundary.ownerStop()
         boundary.poll()
         phase = Phase.OFF
+    }
+
+    /** The owner's own taps in the app. They count at once, also while remote access is on. */
+    fun choose(allowed: Set<Capability>) {
+        RemoteChoices(app).allowed = allowed
+        runtime?.choose(allowed)
+    }
+
+    fun stayOn(unlimited: Boolean) {
+        RemoteChoices(app).unlimited = unlimited
+        runtime?.stayOn(unlimited)
     }
 
     /** Called by the service. False means it must not keep running. */

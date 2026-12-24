@@ -75,6 +75,36 @@ class RemoteAgentTest {
         assertFalse(grant.permits(Capability.BATTERY_STATUS))
     }
 
+    /** Only the owner's app calls these. What the hub asks can never widen the grant. */
+    @Test fun theOwnerCanChangeTheGrantUntilItEnds() {
+        val grant = RemoteGrant(setOf(Capability.BATTERY_STATUS), 1_000) { now }
+        grant.allow(setOf(Capability.DEVICE_INFO))
+        assertFalse(grant.permits(Capability.BATTERY_STATUS))
+        assertTrue(grant.permits(Capability.DEVICE_INFO))
+        now = 900
+        grant.limit(1_000)
+        now = 1_899
+        assertTrue(grant.active())
+        now = 1_900
+        assertFalse(grant.active())
+        grant.limit(null)
+        grant.allow(Capability.values().toSet())
+        assertFalse(grant.active())
+        now = 1_000
+        assertFalse(grant.permits(Capability.DEVICE_INFO))
+        val stopped = RemoteGrant(setOf(Capability.BATTERY_STATUS), null) { now }
+        stopped.stop()
+        stopped.limit(null)
+        assertFalse(stopped.permits(Capability.BATTERY_STATUS))
+    }
+
+    @Test fun takingBackADetailWhileItIsReadSendsNothing() {
+        val hub = Hub(ask("battery"))
+        run(hub) { hub.grant.allow(emptySet()); "80%" }
+        assertTrue(answers.isEmpty())
+        assertTrue(read.isEmpty())
+    }
+
     @Test fun failedReadIsReportedWithoutDetails() {
         run(Hub(ask("battery"))) { throw IllegalStateException("private detail") }
         assertEquals(Triple("id", "failed", ""), answers.single())

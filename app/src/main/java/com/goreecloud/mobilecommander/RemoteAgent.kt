@@ -44,13 +44,23 @@ internal fun checkCode(publicKey: ByteArray): String {
     }.chunked(5).joinToString("-") { it.joinToString("") }
 }
 
-/** What the owner allowed for this one run. It cannot be widened or restarted. */
-internal class RemoteGrant(allowed: Set<Capability>, private val limitMillis: Long?, private val elapsedMillis: () -> Long) {
-    private val allowed = allowed.toSet()
-    private val started = elapsedMillis()
+/**
+ * What the owner allows during this one run. Only the owner's own taps in the app change it; nothing
+ * the hub sends can. Once it has ended it stays ended, whatever is chosen later.
+ */
+internal class RemoteGrant(allowed: Set<Capability>, limitMillis: Long?, private val elapsedMillis: () -> Long) {
+    private class Time(val started: Long, val limitMillis: Long?)
+    @Volatile private var allowed = allowed.toSet()
+    @Volatile private var time = Time(elapsedMillis(), limitMillis)
     @Volatile private var stopped = false
 
-    fun active(): Boolean = !stopped && (limitMillis == null || elapsedMillis() - started in 0 until limitMillis)
+    fun active(): Boolean {
+        val now = time
+        return !stopped && (now.limitMillis == null || elapsedMillis() - now.started in 0 until now.limitMillis)
+    }
+    fun allow(next: Set<Capability>) { allowed = next.toSet() }
+    /** The new time counts from now. */
+    fun limit(limitMillis: Long?) { if (active()) time = Time(elapsedMillis(), limitMillis) else stopped = true }
     fun permits(capability: Capability) = active() && capability in allowed
     fun stop() { stopped = true }
 }

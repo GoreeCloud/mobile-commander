@@ -1,10 +1,9 @@
 package com.goreecloud.mobilecommander
 
-import android.content.SharedPreferences
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
-import android.text.format.Formatter
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -14,46 +13,45 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.edit
-import androidx.core.net.toUri
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import com.goreecloud.mobilecommander.core.DiagnosticPolicy.Capability
-import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+
+/** Every screen after setup. Those with a [parent] are reached from it and have a Back button. */
+internal enum class Place(val parent: Place? = null) {
+    ACCESS, INSPECT, SETTINGS,
+    STAYS_ON(ACCESS), FILE(INSPECT), SCREENSHOTS(SETTINGS), HUB(SETTINGS), REPORT(SETTINGS)
+}
 
 class MainActivity : ComponentActivity() {
     private val session = LocalConsentSession(SystemClock::elapsedRealtime)
-    private var result by mutableStateOf<Map<Capability, String>>(emptyMap())
+    private var place by mutableStateOf(Place.ACCESS)
+    private var results by mutableStateOf<Map<Capability, Reading>>(emptyMap())
     private var approved by mutableStateOf(false)
     private var remainingSeconds by mutableIntStateOf(0)
-    private var notice by mutableStateOf("No local diagnostic session.")
+    private var notice by mutableStateOf<Int?>(null)
     private var generation by mutableIntStateOf(0)
-    private val selected = mutableStateListOf<Capability>()
+    private var selected by mutableStateOf<Set<Capability>>(emptySet())
     private lateinit var guidancePreferences: SharedPreferences
     private lateinit var screenPrivacy: ScreenPrivacy
     private var guidance by mutableStateOf(GuidanceProgress.restore(null, null))
     private var replayStep by mutableStateOf<Int?>(null)
+    private var notificationsAllowed by mutableStateOf(false)
     private var fileAccess by mutableStateOf(LocalFileAccess.initial())
     private var fileUri by mutableStateOf<Uri?>(null)
+    private var fileChoice by mutableIntStateOf(0) // counts choices, so the same file can be checked twice
     private var fileDetails by mutableStateOf<LocalFileDetails?>(null)
     private var fileBusy by mutableStateOf(false)
-    private var fileUnavailable by mutableStateOf(false)
-    private var fileJob: Job? = null
+    private var noPicker by mutableStateOf(false)
     private var fileCancellation: CancellationSignal? = null
     private var pickerReturnedAt: Long? = null
     private var windowFocused = false
@@ -63,23 +61,16 @@ class MainActivity : ComponentActivity() {
             fileAccess = fileAccess.finishPicker()
             pickerReturnedAt = SystemClock.elapsedRealtime()
             fileUri = uri?.takeIf { it.scheme == "content" }
+            fileChoice++
         }
     }
 
-    private fun clearFileInspection() {
-        fileJob?.cancel()
-        fileCancellation?.cancel()
-        fileCancellation = null
-        fileJob = null
-        fileUri = null
-        fileDetails = null
-        fileBusy = false
-        fileUnavailable = false
-    }
-
-    private fun disableFileInspection() {
-        fileAccess = fileAccess.disable()
-        clearFileInspection()
+    /** Leaving a screen ends whatever it was allowed to read. */
+    private fun open(next: Place) {
+        if (next == place) return
+        if (place == Place.INSPECT) clear(null)
+        if (place == Place.FILE) endFileAccess()
+        place = next
     }
 
     private fun saveGuidance(next: GuidanceProgress) {
@@ -106,200 +97,183 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         screenPrivacy = ScreenPrivacy(this, getSharedPreferences("screen_privacy_v1", MODE_PRIVATE),
             restored = ScreenshotMode.UNTIL_LEAVING.takeIf { savedInstanceState?.getBoolean(TEMPORARY_SCREENSHOTS) == true })
+        savedInstanceState?.getString(PLACE)?.let { name -> place = Place.entries.find { it.name == name } ?: Place.ACCESS }
         enableEdgeToEdge()
         guidancePreferences = getSharedPreferences("local_guidance_v1", MODE_PRIVATE)
         val stored = guidancePreferences.all
         guidance = GuidanceProgress.restore(stored["setup_step"], stored["tips_dismissed"])
         val info = packageManager.getPackageInfo(packageName, 0)
         val version = getString(R.string.version_label, info.versionName ?: "", info.longVersionCode)
-        val environment = getString(R.string.report_environment, version,
-            Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
+        val environment = getString(R.string.report_environment, version, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
         val diagnostics = LocalDiagnostics(this)
-        val fileInspector = LocalFileInspector(contentResolver)
+        val inspector = LocalFileInspector(contentResolver)
         setContent {
-            GoreeCloudExpressiveTheme(dynamicWallpaperColors = false, reduceMotion = true) {
+            CommanderTheme {
                 Surface(Modifier.fillMaxSize()) {
                     LaunchedEffect(generation) {
                         while (approved) {
                             val remaining = session.remainingMillis()
                             if (remaining == 0L) {
-                                clear("Session expired. Results cleared.")
+                                clear(R.string.inspect_expired)
                                 break
                             }
                             remainingSeconds = ((remaining + 999L) / 1000L).toInt()
                             delay(minOf(remaining, 1000L))
                         }
                     }
-                    val fileScope = rememberCoroutineScope()
+                    LaunchedEffect(fileChoice) { inspectChosenFile(inspector) }
                     val guideStep = replayStep ?: guidance.step
-                    BackHandler(enabled = replayStep != null || guideStep in 1 until GuidanceProgress.COMPLETE) {
-                        if (replayStep == 0) replayStep = null else backGuide()
-                    }
-                    Column(
-                        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
-                            .padding(horizontal = 24.dp, vertical = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text("Mobile Commander", style = MaterialTheme.typography.headlineMedium)
-                        if (guideStep < GuidanceProgress.COMPLETE) {
-                            SetupGuide(guideStep, replayStep != null, ::advanceGuide, ::backGuide,
-                                exit = { replayStep = null })
-                        } else {
-                            Text("PREVIEW", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            val remoteOn = this@MainActivity.remote.phase != RemoteAccess.Phase.OFF
-                            Text(stringResource(if (remoteOn) R.string.remote_top_on else R.string.remote_top_off),
-                                style = MaterialTheme.typography.bodyLarge)
-                            if (approved || fileAccess.enabled) {
-                                OutlinedButton(onClick = {
-                                    clear(getString(R.string.all_inspections_stopped))
-                                    disableFileInspection()
-                                }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(stringResource(R.string.stop_all_inspections))
-                                }
-                            }
-                            HorizontalDivider()
-                            Text("Diagnostic access", style = MaterialTheme.typography.titleLarge)
-                            Text("Select the information you want to inspect. Approval lasts up to 60 seconds and ends when the app loses its resumed state.")
-                            if (!guidance.tipsDismissed) {
-                                DiagnosticTip(approved, selected.isNotEmpty(), result.isNotEmpty()) {
-                                    saveGuidance(guidance.dismissTips())
-                                }
-                            }
-                            Capability.values().forEach { cap ->
-                                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                                    .toggleable(value = cap in selected, enabled = !approved, role = Role.Checkbox) { checked ->
-                                        if (checked) selected.add(cap) else selected.remove(cap)
-                                    }, verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = cap in selected, onCheckedChange = null, enabled = !approved)
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(label(cap), style = MaterialTheme.typography.bodyLarge)
-                                }
-                            }
-                            if (!approved) {
-                                Button(onClick = {
-                                    if (selected.isNotEmpty()) {
-                                        if (session.approve(selected.toSet())) {
-                                            remainingSeconds = session.remainingSeconds()
-                                            approved = true
-                                            generation++
-                                            notice = "Local access approved. Tap Read selected."
-                                        } else {
-                                            clear("Session unavailable. Approve again.")
-                                        }
-                                    }
-                                }, enabled = selected.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-                                    Text("Approve local inspection")
-                                }
-                            } else {
-                                Text(pluralStringResource(R.plurals.session_remaining, remainingSeconds, remainingSeconds),
-                                    style = MaterialTheme.typography.titleMedium)
-                                LinearProgressIndicator(progress = { remainingSeconds / 60f },
-                                    modifier = Modifier.fillMaxWidth())
-                                Button(onClick = {
-                                    val next = linkedMapOf<Capability, String>()
-                                    selected.forEach { cap ->
-                                        val value = session.read(cap) {
-                                            try { diagnostics.collect(it) }
-                                            catch (_: RuntimeException) { "Unavailable on this device" }
-                                        }
-                                        if (value != null) next[cap] = value
-                                    }
-                                    if (next.size != selected.size || session.remainingMillis() == 0L) clear("Session ended. Approve again.")
-                                    else { result = next; notice = "Local results. Not shared or saved." }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Read selected") }
-                                OutlinedButton(onClick = { clear("Session stopped. Results cleared.") },
-                                    modifier = Modifier.fillMaxWidth()) { Text("Stop and clear") }
-                            }
-                            Text(notice, style = MaterialTheme.typography.bodyMedium)
-                            if (result.isNotEmpty()) {
-                                HorizontalDivider()
-                                Text("Results", style = MaterialTheme.typography.titleLarge)
-                                result.forEach { (cap, value) ->
-                                    Text(label(cap), style = MaterialTheme.typography.labelLarge)
-                                    Text(value, style = MaterialTheme.typography.bodyLarge)
-                                }
-                            }
-                            HorizontalDivider()
-                            Text(stringResource(R.string.file_heading), style = MaterialTheme.typography.titleLarge)
-                            Text(stringResource(R.string.file_boundary), style = MaterialTheme.typography.bodyMedium)
-                            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                                .toggleable(value = fileAccess.enabled, role = Role.Switch) { enabled ->
-                                    if (enabled) fileAccess = fileAccess.enable() else disableFileInspection()
-                                }, verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.file_enable), modifier = Modifier.weight(1f))
-                                Switch(checked = fileAccess.enabled, onCheckedChange = null)
-                            }
-                            if (fileAccess.enabled) {
-                                Button(onClick = {
-                                    clearFileInspection()
-                                    fileAccess = fileAccess.beginPicker()
-                                    try { filePicker.launch("*/*") }
-                                    catch (_: ActivityNotFoundException) {
-                                        fileAccess = fileAccess.finishPicker()
-                                        fileUnavailable = true
-                                    }
-                                }, enabled = !fileAccess.pickerPending && !fileBusy,
-                                    modifier = Modifier.fillMaxWidth()) {
-                                    Text(stringResource(R.string.file_choose))
-                                }
-                                if (fileUri != null) {
-                                    Text(stringResource(R.string.file_selected))
-                                    OutlinedButton(onClick = {
-                                        val uri = fileUri ?: return@OutlinedButton
-                                        fileAccess = fileAccess.beginInspection()
-                                        val token = fileAccess.revision
-                                        fileBusy = true
-                                        fileDetails = null
-                                        fileUnavailable = false
-                                        val cancellation = CancellationSignal()
-                                        fileCancellation = cancellation
-                                        fileJob = fileScope.launch {
-                                            val details = withContext(Dispatchers.IO) { fileInspector.inspect(uri, cancellation) }
-                                            if (fileAccess.canPublish(token)) {
-                                                fileDetails = details
-                                                fileUnavailable = details == null
-                                                fileBusy = false
-                                                fileCancellation = null
-                                                fileJob = null
-                                            }
-                                        }
-                                    }, enabled = !fileBusy, modifier = Modifier.fillMaxWidth()) {
-                                        Text(stringResource(R.string.file_inspect))
-                                    }
-                                }
-                                if (fileBusy) Text(stringResource(R.string.file_loading))
-                                if (fileUnavailable) Text(stringResource(R.string.file_unavailable))
-                                fileDetails?.let { details ->
-                                    val unknown = stringResource(R.string.file_unknown)
-                                    Text(stringResource(R.string.file_name, details.name ?: unknown))
-                                    Text(stringResource(R.string.file_type, details.mime ?: unknown))
-                                    Text(stringResource(R.string.file_size,
-                                        details.size?.let { Formatter.formatFileSize(this@MainActivity, it) } ?: unknown))
-                                }
-                            }
-                            HorizontalDivider()
-                            RemoteAccessSection()
-                            HorizontalDivider()
-                            ScreenPrivacySection(screenPrivacy)
-                            HorizontalDivider()
-                            Text(stringResource(R.string.about_heading), style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(R.string.about_limits), style = MaterialTheme.typography.bodyMedium)
-                            HorizontalDivider()
-                            SupportSection(version, environment, guidance.tipsDismissed,
-                                replaySetup = {
-                                    clear("Session ended. Setup guide opened.")
-                                    disableFileInspection()
-                                    replayStep = 0
-                                },
-                                replayTips = { saveGuidance(guidance.replayTips()) },
-                                share = ::shareReport, openProject = { openPage(PROJECT_PAGE) },
-                                openSecurity = { openPage(SECURITY_PAGE) })
+                    if (guideStep < GuidanceProgress.COMPLETE) {
+                        BackHandler(replayStep != null || guideStep > 0) { if (replayStep == 0) replayStep = null else backGuide() }
+                        key(guideStep) {
+                            SetupGuide(guideStep, replayStep != null, ::advanceGuide, ::backGuide, exit = { replayStep = null })
+                        }
+                    } else {
+                        // From another main screen, Back returns to the first one, as people expect on Android.
+                        BackHandler(place != Place.ACCESS) { open(place.parent ?: Place.ACCESS) }
+                        Box(Modifier.fillMaxSize()) {
+                            key(place, results.isEmpty()) { Screen(diagnostics, version, environment) }
+                            if (place.parent == null) FloatingBar(place, ::open, Modifier.align(Alignment.BottomCenter))
                         }
                     }
                 }
             }
         }
     }
+
+    @Composable
+    private fun Screen(diagnostics: LocalDiagnostics, version: String, environment: String) {
+        val back = { open(place.parent ?: Place.ACCESS) }
+        when (place) {
+            Place.ACCESS -> AccessScreen(::open)
+            Place.STAYS_ON -> StaysOnScreen(back)
+            Place.INSPECT -> if (results.isEmpty()) InspectScreen(selected, { capability, on ->
+                    selected = if (on) selected + capability else selected - capability
+                    notice = null
+                }, notice?.let { getString(it) }, tip = !guidance.tipsDismissed, hideTip = { saveGuidance(guidance.dismissTips()) },
+                    read = { readSelected(diagnostics) }, openFile = { open(Place.FILE) })
+                else ResultsScreen(results, remainingSeconds, { clear(R.string.inspect_cleared) }) { readSelected(diagnostics) }
+            Place.FILE -> FileScreen(FilePage(fileUri != null, fileBusy, fileDetails, noPicker), ::chooseFile, back)
+            Place.SETTINGS -> SettingsScreen(screenPrivacy, version, notificationsAllowed, ::open, replaySetup = {
+                    saveGuidance(guidance.replayTips())
+                    replayStep = 0
+                }, openProject = { openPage(PROJECT_PAGE) }, openSecurity = { openPage(SECURITY_PAGE) })
+            Place.SCREENSHOTS -> ScreenshotsScreen(screenPrivacy, back)
+            Place.HUB -> HubScreen(back)
+            Place.REPORT -> ReportScreen(environment, ::shareReport, back)
+        }
+    }
+
+    /** One tap on the button is the approval for exactly the ticked details, for at most 60 seconds. */
+    private fun readSelected(diagnostics: LocalDiagnostics) {
+        if (selected.isEmpty()) return
+        if (!approved) {
+            if (!session.approve(selected)) return clear(R.string.inspect_failed)
+            approved = true
+            generation++
+        }
+        val next = linkedMapOf<Capability, Reading>()
+        Capability.values().filter { it in selected }.forEach { capability ->
+            session.read(capability) {
+                try { diagnostics.measure(it) } catch (_: RuntimeException) { Reading.Failed }
+            }?.let { next[capability] = it }
+        }
+        remainingSeconds = session.remainingSeconds()
+        if (next.size != selected.size || remainingSeconds == 0) clear(R.string.inspect_expired) else results = next
+    }
+
+    private fun clear(message: Int?) {
+        session.stop()
+        approved = false
+        remainingSeconds = 0
+        results = emptyMap()
+        selected = emptySet()
+        notice = message
+        generation++
+    }
+
+    // ---- One file, by its name, size and type only ----
+
+    private fun chooseFile() {
+        clearFile()
+        fileAccess = fileAccess.enable().beginPicker()
+        try { filePicker.launch("*/*") }
+        catch (_: ActivityNotFoundException) {
+            fileAccess = fileAccess.finishPicker()
+            noPicker = true
+        }
+    }
+
+    private suspend fun inspectChosenFile(inspector: LocalFileInspector) {
+        val uri = fileUri ?: return
+        fileAccess = fileAccess.beginInspection()
+        val revision = fileAccess.revision
+        val cancellation = CancellationSignal()
+        fileCancellation = cancellation
+        fileBusy = true
+        val details = withContext(Dispatchers.IO) { inspector.inspect(uri, cancellation) }
+        if (fileAccess.canPublish(revision)) {
+            fileDetails = details
+            fileBusy = false
+            fileCancellation = null
+        }
+    }
+
+    private fun clearFile() {
+        fileCancellation?.cancel()
+        fileCancellation = null
+        fileUri = null
+        fileDetails = null
+        fileBusy = false
+        noPicker = false
+    }
+
+    private fun endFileAccess() {
+        fileAccess = fileAccess.onBackground()
+        clearFile()
+    }
+
+    // ---- Leaving ----
+
+    override fun onResume() {
+        super.onResume()
+        notificationsAllowed = RemoteAccessService.canNotify(this)
+    }
+
+    override fun onPause() {
+        if (approved) clear(R.string.inspect_left)
+        pickerReturnedAt = null
+        endFileAccess()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) screenPrivacy.onLeft()
+        super.onStop()
+    }
+
+    /** Turning the phone is not leaving, so only then does a temporary choice carry over. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(PLACE, place.name)
+        outState.putBoolean(TEMPORARY_SCREENSHOTS,
+            isChangingConfigurations && screenPrivacy.mode == ScreenshotMode.UNTIL_LEAVING)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        windowFocused = hasFocus
+        if (hasFocus) return
+        if (approved) clear(R.string.inspect_left)
+        // Android can drop and restore focus within milliseconds of the picker closing.
+        // Only then, look again shortly after. Pausing still ends access at once.
+        val returned = pickerReturnedAt
+        if (returned != null && SystemClock.elapsedRealtime() - returned in 0 until PICKER_SETTLE_MILLIS) {
+            window.decorView.postDelayed({ if (!windowFocused) endFileAccess() }, FOCUS_RECHECK_MILLIS)
+        } else endFileAccess()
+    }
+
+    // ---- Opening other apps ----
 
     /** Hands the previewed text to an app the owner picks. True means only that Android accepted the request. */
     private fun shareReport(text: String): Boolean = open(Intent.createChooser(
@@ -316,61 +290,8 @@ class MainActivity : ComponentActivity() {
         true
     } catch (_: ActivityNotFoundException) { false }
 
-    private fun clear(message: String) {
-        session.stop()
-        approved = false
-        remainingSeconds = 0
-        result = emptyMap()
-        selected.clear()
-        notice = message
-        generation++
-    }
-
-    override fun onPause() {
-        clear("Session ended because the app was paused.")
-        pickerReturnedAt = null
-        endFileAccess()
-        super.onPause()
-    }
-
-    override fun onStop() {
-        if (!isChangingConfigurations) screenPrivacy.onLeft()
-        super.onStop()
-    }
-
-    /** Turning the phone is not leaving, so only then does a temporary choice carry over. */
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(TEMPORARY_SCREENSHOTS,
-            isChangingConfigurations && screenPrivacy.mode == ScreenshotMode.UNTIL_LEAVING)
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        windowFocused = hasFocus
-        if (hasFocus) return
-        if (approved) clear("Session ended because the window lost focus.")
-        // Android can drop and restore focus within milliseconds of the picker closing.
-        // Only then, look again shortly after. Pausing still ends access at once.
-        val returned = pickerReturnedAt
-        if (returned != null && SystemClock.elapsedRealtime() - returned in 0 until PICKER_SETTLE_MILLIS) {
-            window.decorView.postDelayed({ if (!windowFocused) endFileAccess() }, FOCUS_RECHECK_MILLIS)
-        } else endFileAccess()
-    }
-
-    private fun endFileAccess() {
-        fileAccess = fileAccess.onBackground()
-        clearFileInspection()
-    }
-
-    private fun label(cap: Capability) = when (cap) {
-        Capability.BATTERY_STATUS -> "Battery level and charging"
-        Capability.STORAGE_SUMMARY -> "Available storage"
-        Capability.DEVICE_INFO -> getString(R.string.device_info_scope)
-        Capability.BACKGROUND_LIMITS -> getString(R.string.background_scope)
-    }
-
     companion object {
+        private const val PLACE = "place"
         private const val TEMPORARY_SCREENSHOTS = "temporary_screenshots"
         private const val PICKER_SETTLE_MILLIS = 1_000L
         private const val FOCUS_RECHECK_MILLIS = 500L

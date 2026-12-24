@@ -1,0 +1,7 @@
+<resources>
+    <!-- The moment before the first screen is drawn. -->
+    <style name="CommanderWindow" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/commander_canvas</item>
+        <item name="android:windowSplashScreenBackground">@color/commander_launcher_background</item>
+    </style>
+</resources>

@@ -46,7 +46,7 @@ class Hub:
 def type_code(ui, code):
     """A person pastes this. Typed keys can get lost on a busy emulator, so check them and start over if needed."""
     for size in (40, 20, 10):
-        ui.tap("Pairing code")
+        ui.tap("Enter the pairing code here")
         for at in range(0, len(code), size):
             ui.adb("shell", "input", "text", "'" + code[at:at + size] + "'")
             time.sleep(0.4)
@@ -59,7 +59,7 @@ def type_code(ui, code):
 
 
 def turn_on(ui):
-    ui.tap("Turn on remote access")
+    ui.tap("Turn on")
     for _ in range(3):
         items = ui.nodes()
         allow = ui.match(items, "Allow") or ui.match(items, "ALLOW")
@@ -67,6 +67,36 @@ def turn_on(ui):
             break
         ui.adb("shell", "input", "tap", str(allow[1]), str(allow[2]))
         time.sleep(1)
+
+
+def blocked(ui, hub):
+    """Make Android itself block the app's network, as a setting on a phone can, and take it back."""
+    uid = re.search(r"uid:(\d+)", ui.adb("shell", "pm", "list", "packages", "-U", ui.PKG)).group(1)
+    chain = ("shell", "cmd", "connectivity")
+    ui.adb(*chain, "set-chain3-enabled", "true", ok=False)
+    ui.adb(*chain, "set-package-networking-enabled", "false", ui.PKG, ok=False)
+    hub.stop()  # the emulator's USB route is not covered by Android's rule, so make the call fail as well
+    time.sleep(2)
+    seen = False
+    for _ in range(50):
+        if ui.match(ui.nodes(), "Blocked by Android"):
+            seen = True
+            break
+        time.sleep(1)
+    if seen:
+        ui.require(ui.find("Turn on Allow network access"), "a block by Android is named with its fix")
+        ui.capture("light-blocked")
+        ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
+        ui.capture("dark-blocked")
+        ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(3)
+    else:
+        print("NOT TESTED: this Android has no command that blocks one app", uid, flush=True)
+        ui.capture("light-unreachable")
+    hub.start()
+    ui.adb(*chain, "set-package-networking-enabled", "true", ui.PKG, ok=False)
+    ui.adb(*chain, "set-chain3-enabled", "false", ok=False)
+    ui.wait("Connected", seconds=90)
+    ui.require(hub.run("read", "phone", "battery")[0], "it reconnects by itself afterwards")
 
 
 def service_running(ui):
@@ -82,29 +112,41 @@ def check(ui, program):
         type_code(ui, hub.run("code")[1])
         ui.hide_keyboard()
         ui.tap("Pair with this hub")
-        ui.find("This phone's check code")
-        shown = [CODE.fullmatch(n.get("text", "")) for n in ui.nodes()]
-        code = next(m.group() for m in shown if m)
+        ui.wait("Off")
         ui.require(not service_running(ui) and hub.run("waiting")[1] == "", "pairing alone starts nothing")
-        ui.tap("Allow: Battery")
+        ui.go("Settings"); ui.tap("Screenshots"); ui.tap("Always allow"); ui.go("Back")  # so the pictures below can be checked
+        ui.go("Access"); ui.tap("Battery")
+        ui.capture("light-off")
         turn_on(ui)
-        ui.find("Waiting for you to approve this phone on your hub.")
+        ui.wait("Compare codes")
+        ui.capture("light-waiting")
+        shown = [CODE.fullmatch("-".join(n.get("text", "").split())) for n in ui.nodes()]
+        code = next(m.group() for m in shown if m)
         ui.require(hub.run("waiting")[1] == code, "the hub shows the same check code as the phone")
         ui.require(not hub.run("read", "phone", "battery")[0], "an unapproved phone cannot be read")
         ui.require(not hub.run("allow", "AAAAA-AAAAA-AAAAA-AAAAA-AAAAA", "phone")[0], "a wrong check code is refused")
         ui.require(hub.run("allow", code, "phone")[0], "the right check code is approved")
         time.sleep(7)
-        ui.find("Connected to your hub.")
+        ui.wait("Connected")
         ok, text = hub.run("read", "phone", "battery")
         ui.require(ok and re.match(r"\d+% · ", text), "the hub reads the battery")
         ok, text = hub.run("read", "phone", "storage")
         ui.require(not ok and "refused" in text, "a detail the owner did not allow is refused")
         ok, text = hub.mesh("phone_read", phone="phone", read="battery")
         ui.require(ok and "%" in text, "the Mesh tool reads the battery")
-        ui.find("Last read: Battery at ", prefix=True)
+        ui.wait("Your hub can read one thing. The last was battery, at ", prefix=True)
         ui.passed("the app shows the last read")
-        ui.tap("Allow until I leave")  # screenshots, so these pictures can be checked
-        ui.capture("remote")
+        ui.tap("Storage space")
+        ok, text = hub.run("read", "phone", "storage")
+        ui.require(ok and "available of" in text, "a detail can be allowed while remote access is on")
+        ui.tap("Storage space")
+        ok, text = hub.run("read", "phone", "storage")
+        ui.require(not ok and "refused" in text, "taking it back counts at once")
+        ui.capture("light-connected")
+        ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
+        ui.capture("dark-connected")
+        ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(3)
+        blocked(ui, hub)
 
         ui.key("KEYCODE_HOME")
         ui.require(hub.run("read", "phone", "battery")[0], "it works while the app is in the background")
@@ -138,17 +180,23 @@ def check(ui, program):
         ui.start()
         turn_on(ui)
         time.sleep(3)
-        ui.find("Connected to your hub.")
+        ui.wait("Connected")
         hub.run("remove", "phone")
         ui.require(not hub.run("read", "phone", "battery")[0], "a removed phone cannot be read")
         hub.stop()
         other = Hub(program)
         other.start()
-        ui.find("Remote access turned itself off because the hub could not prove it is yours.", seconds=90)
+        ui.wait("Remote access turned itself off because the hub could not prove it is yours.", seconds=90)
+        ui.capture("light-wrong-hub")
         ui.require(not service_running(ui) and other.run("waiting")[1] == "", "a different hub is refused and ends remote access")
+        ui.go("Settings"); ui.tap("Your hub")
+        ui.capture("light-hub")
         ui.tap("Unpair this hub")
         ui.tap("Unpair and delete the key")
-        ui.find("Pairing code")
+        ui.wait("Not paired")
+        ui.go("Access")
+        ui.wait("Pair your hub")
+        ui.go("Settings"); ui.tap("Screenshots"); ui.tap("Block"); ui.go("Back")
         ui.passed("unpairing returns to the start")
         ui.require(not re.search(r"\d+%", hub.log.read_text()), "the hub's log holds no readings")
     finally:
