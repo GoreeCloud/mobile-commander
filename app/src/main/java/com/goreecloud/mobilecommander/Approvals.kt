@@ -179,6 +179,9 @@ internal object ApprovalDesk {
 /** The owner's side of approvals. Used on the main thread; only loading and sending happen elsewhere. */
 internal class Approvals(private val app: Context) {
     enum class Setup { OFF, OFFERED, CONFIRMED }
+    /** What became of the last decision. It is kept only until the app ends. */
+    class Last(val outcome: Outcome, val name: String, val atMillis: Long)
+    enum class Outcome { APPROVED, TURNED_DOWN, UNSURE, REFUSED }
 
     var keys: ApprovalKeys = AndroidApprovalKeys()
         internal set
@@ -190,6 +193,9 @@ internal class Approvals(private val app: Context) {
     var page by mutableStateOf<ApprovalPage>(ApprovalPage.Empty)
         private set
     var busy by mutableStateOf(false)
+        private set
+
+    var last by mutableStateOf<Last?>(null)
         private set
 
     private val main = Handler(Looper.getMainLooper())
@@ -210,6 +216,7 @@ internal class Approvals(private val app: Context) {
         try { keys.delete() } catch (_: Exception) { }
         save(Setup.OFF)
         told(0)
+        last = null
         turn++
         page = ApprovalPage.Empty
         busy = false
@@ -249,7 +256,16 @@ internal class Approvals(private val app: Context) {
                 result is ApprovalKeys.Result.Signed -> {
                     page = ApprovalPage.Loading
                     busy = true
-                    work(lost = ApprovalPage.Unsure(shown.request.name)) { hub ->
+                    // The Access page says it too, even if this page was left before the answer came.
+                    val remember = { outcome: Outcome -> last = Last(outcome, shown.request.name, System.currentTimeMillis()) }
+                    work(lost = ApprovalPage.Unsure(shown.request.name), ended = { next ->
+                        when (next) {
+                            is ApprovalPage.Done -> remember(if (decision == ChangeRequest.Decision.APPLY) Outcome.APPROVED else Outcome.TURNED_DOWN)
+                            is ApprovalPage.Unsure -> remember(Outcome.UNSURE)
+                            is ApprovalPage.Refused -> remember(Outcome.REFUSED)
+                            else -> Unit
+                        }
+                    }) { hub ->
                         hub.decide(shown.request.change, decision, until, hex(result.signature))
                         ApprovalPage.Done(decision, shown.request.name, shown.more > 0)
                     }
@@ -259,7 +275,7 @@ internal class Approvals(private val app: Context) {
     }
 
     /** [lost] is what to say when a request was sent and no answer came. */
-    private fun work(lost: ApprovalPage? = null, job: (ApprovalHub) -> ApprovalPage) {
+    private fun work(lost: ApprovalPage? = null, ended: (ApprovalPage) -> Unit = {}, job: (ApprovalHub) -> ApprovalPage) {
         val mine = ++turn
         val remote = app.remote
         val hub = RemoteChoices(app).hub
@@ -270,6 +286,7 @@ internal class Approvals(private val app: Context) {
             } catch (_: ApprovalHub.Away) { lost ?: ApprovalPage.Unreachable(computer = true)
             } catch (_: Exception) { lost ?: ApprovalPage.Unreachable(computer = false) } // key storage and TLS fail with many types
             main.post {
+                if (setup != Setup.OFF) ended(next)
                 if (mine == turn) { busy = false; page = next }
             }
         }

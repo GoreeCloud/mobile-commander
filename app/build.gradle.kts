@@ -9,8 +9,8 @@ android {
         applicationId = "com.goreecloud.mobilecommander"
         minSdk = 30
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.1.0-dev.8"
+        versionCode = 9
+        versionName = "0.1.0-dev.9"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

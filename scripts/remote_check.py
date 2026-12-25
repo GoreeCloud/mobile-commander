@@ -173,6 +173,8 @@ def approvals(ui, hub):
     ui.capture("light-change-done")
     stand_in_commander.propose(hub.changes, "e8", "Notes/new.md", None, b"hello\n")
     ui.tap("Back to Access")
+    ui.wait("You approved backup-times.md at ", prefix=True)
+    ui.passed("the Access page says what was approved")
     ui.wait("A change waits", seconds=60)
     ui.capture("light-change-waits")
     ui.tap("Look at it")
@@ -181,8 +183,14 @@ def approvals(ui, hub):
     unlock(ui)
     ui.wait("Turned down")
     ui.require(decided("e8", "discard") and not decided("e8", "apply"), "a change can be turned down")
+    ui.capture("light-change-refused")
+    ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
+    ui.capture("dark-change-refused")
+    ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(3)
     stand_in_commander.propose(hub.changes, "e9", "Notes/new.md", None, b"hello\n")
     ui.tap("Back to Access")
+    ui.wait("You turned down new.md at ", prefix=True)
+    ui.capture("light-last-decision")
     ui.wait("A change waits", seconds=60)
     ui.adb("shell", "locksettings", "clear", "--old", PIN)
     ui.tap("Look at it")
@@ -193,7 +201,7 @@ def approvals(ui, hub):
     (hub.changes / "e9.json").unlink()
     hub.run("no-approver", "phone")
     ui.tap("Back to Access")
-    ui.wait("Connected")
+    ui.wait("Connected", seconds=60)
 
 
 def service_running(ui):

@@ -196,11 +196,16 @@ class MainActivityFlowTest {
         assertTrue(Duration.between(Instant.now(), Instant.parse(until)).seconds in 60..120)
         val signed = keys.desk.statements["e7"] + "decision: apply\nuntil: $until\n"
         assertTrue(Signature.getInstance("SHA256withECDSA").run { initVerify(approvalKeys.pair!!.public); update(signed.toByteArray()); verify(unhex(signature)!!) })
+        assertEquals(Approvals.Outcome.APPROVED, context.remote.approvals.last?.outcome)
         press("Next change")
         eventually("Allow this new file?")
         press("Don’t allow")
         eventually("Turned down")
         assertEquals("discard", keys.desk.decisions.last()[1])
+        press("Back to Access")
+        lastDecision("You turned down plan.txt at ")
+        context.remote.unpair()
+        assertNull(context.remote.approvals.last)
         service.destroy()
     }
 
@@ -245,12 +250,16 @@ class MainActivityFlowTest {
         keys.desk.failure = IOException("lost")
         press("Yes, I am sure")
         eventually("Not sure it arrived")
+        assertEquals(Approvals.Outcome.UNSURE, context.remote.approvals.last?.outcome)
         keys.desk.failure = ApprovalHub.Away()
         press("Try again")
         eventually("Can’t get the change")
         keys.desk.failure = ApprovalHub.Refused("The file changed meanwhile.")
         press("Try again")
         eventually("The file changed meanwhile.")
+        // Looking again is not a decision, so what was said about the last one stays.
+        press("Back to Access")
+        lastDecision("Your answer about plan.txt at ")
         service.destroy()
     }
 
@@ -270,6 +279,10 @@ class MainActivityFlowTest {
 
     private fun enterCode(text: String) {
         compose.onNodeWithContentDescription("Enter the pairing code here").performScrollTo().performTextInput(text)
+    }
+
+    private fun lastDecision(start: String) {
+        compose.onNodeWithText(start, substring = true).performScrollTo().assertIsDisplayed()
     }
 
     /** The work happens on another thread, so look again for a few seconds. */

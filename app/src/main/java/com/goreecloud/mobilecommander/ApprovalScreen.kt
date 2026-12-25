@@ -80,7 +80,7 @@ internal fun ChangeScreen(back: () -> Unit) {
         ApprovalPage.KeyLost -> Message(NeedsYou, Art.BLOCKED, stringResource(R.string.change_key_lost), stringResource(R.string.change_key_lost_detail), back)
         is ApprovalPage.Done -> {
             val allowed = page.decision == Decision.APPLY
-            Message(if (allowed) Good else Quiet, if (allowed) Art.ANSWERED else Art.RESTING,
+            Message(Good, if (allowed) Art.ANSWERED else Art.REFUSED,
                 stringResource(if (allowed) R.string.change_done else R.string.change_not_done),
                 stringResource(if (allowed) R.string.change_done_detail else R.string.change_not_done_detail, visible(page.name)), back,
                 if (page.more) stringResource(R.string.change_next) else null) { approvals.load() }
