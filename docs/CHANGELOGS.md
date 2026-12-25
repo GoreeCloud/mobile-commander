@@ -124,3 +124,10 @@ Rollback: revert the pull request. No stored data changed.
 - A locked phone still shows only that something waits.
 - The hub passes on decisions of a second key that can only turn changes down. This needs GoreeCloud Commander 0.7.0. With older versions, Deny asks for the fingerprint each time.
 - Fixed: the button for "more below" could cover the arrow of a row. It now sits beside the bar, where nothing is covered.
+
+## 0.1.0-dev.11, December 25, 2026
+
+- **Approve or turn down a merge on GitHub.** The page shows the title, the tests and the changed lines, and checks them against the text that is signed.
+- A merge that changes the tests, or holds something that can't be shown, names it and asks twice. One that is not ready or moved on can't be approved.
+- A request from today says **Asked today** with the time.
+- This needs a hub that knows merges and the program gc-merge. Without them nothing changes.

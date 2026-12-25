@@ -14,19 +14,16 @@ import java.time.format.DateTimeParseException
  * names of its own, but nothing is shown or decided from those.
  */
 internal class ChangeRequest private constructor(
-    val statement: String, val change: String, val asked: Instant, val client: String,
+    override val statement: String, override val change: String, override val asked: Instant, override val client: String,
     val grant: String, val action: Action, val folder: Boolean, val path: String, val to: String?,
-    val before: String?, val after: String?, val program: Boolean) {
+    val before: String?, val after: String?, val program: Boolean) : Ask {
 
     enum class Action(val word: String) { EDIT("edit"), CREATE("create"), CREATE_FOLDER("create folder"), MOVE("move"), REMOVE("remove") }
 
-    val name get() = path.substringAfterLast('/')
+    override val name get() = path.substringAfterLast('/')
     val place get() = path.substringBeforeLast('/', "")
     /** Losing something, or adding something that can run, is asked twice. */
     val askTwice get() = action == Action.REMOVE || program
-
-    /** What the key signs: this change and one answer, for a short time. */
-    fun signed(decision: Decision, until: String) = "${statement}decision: ${decision.word}\nuntil: $until\n"
 
     enum class Decision(val word: String) { APPLY("apply"), DISCARD("discard") }
 
@@ -66,7 +63,7 @@ internal class ChangeRequest private constructor(
                 quoted(fact("path"))?.takeIf(String::isNotEmpty) ?: return null, to, before, after, program)
         }
 
-        private fun quoted(value: String): String? {
+        internal fun quoted(value: String): String? {
             if (value.length < 2 || value.first() != '"' || value.last() != '"') return null
             return try {
                 val reader = JSONTokener(value)
@@ -116,6 +113,8 @@ internal class Difference(val lines: List<Line>, val added: Int, val removed: In
     class Line(val kind: Kind, private val raw: String) {
         val text get() = raw.removeSuffix(OPEN)
         val open get() = raw.endsWith(OPEN)
+        /** The same line, as the last one of a file without a line break at its end. */
+        fun opened() = Line(kind, raw + OPEN)
     }
 
     companion object {

@@ -51,3 +51,7 @@ Tested on simulated Android 11, 16 and 17. The emulator checks compare nothing b
 ## Since 0.1.0-dev.9
 
 - **Approve and Deny in a popup**, with the approved look of December 24, 2026. Android draws its frame and buttons. Tested on simulated Android 11, 16 and 17, and on emulators with Android 11 and 16. Not tested yet: a real phone, a real fingerprint and a screen reader. See [Approving changes](APPROVALS.md).
+
+## Since 0.1.0-dev.10
+
+- **Approving merges:** a pull request with its tests and every changed line, in the look the founder approved on December 25, 2026. Nothing offers merges to a phone until the owner sets up the merge program. See [Approving merges](MERGES.md).

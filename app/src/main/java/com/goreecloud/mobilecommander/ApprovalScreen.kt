@@ -3,6 +3,7 @@ package com.goreecloud.mobilecommander
 import android.app.Activity
 import android.os.Build
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.goreecloud.mobilecommander.ChangeRequest.Action
 import com.goreecloud.mobilecommander.ChangeRequest.Decision
+import java.time.Instant
 import java.util.Date
 
 /** Setting up, comparing codes and ending the right to decide changes. */
@@ -78,6 +80,14 @@ internal fun ChangeScreen(back: () -> Unit) {
         is ApprovalPage.Ready -> key(page) { Request(page, approvals.busy, back) { title, decision ->
             activity?.let { approvals.decide(it, title, page, decision) }
         } }
+        is ApprovalPage.Merge -> key(page) { MergeScreen(page, approvals.busy, back) { title, decision ->
+            activity?.let { approvals.decide(it, title, page, decision) }
+        } }
+        is ApprovalPage.Moved -> MovedScreen(page, approvals.busy, back) { title, decision ->
+            activity?.let { approvals.decide(it, title, page, decision) }
+        }
+        is ApprovalPage.Merged -> MergedScreen(page, back) { approvals.load() }
+        is ApprovalPage.NotMerged -> NotMergedScreen(page, back) { approvals.load() }
         ApprovalPage.Loading -> Message(Good, Art.WAITING, stringResource(R.string.change_loading), stringResource(R.string.change_loading_detail), back)
         ApprovalPage.Empty -> Message(Good, Art.ANSWERED, stringResource(R.string.change_none), stringResource(R.string.change_none_detail), back)
         is ApprovalPage.Unreachable -> Message(NeedsYou, Art.LOST, stringResource(R.string.change_unreachable),
@@ -92,7 +102,7 @@ internal fun ChangeScreen(back: () -> Unit) {
             val allowed = page.decision == Decision.APPLY
             Message(Good, if (allowed) Art.ANSWERED else Art.REFUSED,
                 stringResource(if (allowed) R.string.change_done else R.string.change_not_done),
-                stringResource(if (allowed) R.string.change_done_detail else R.string.change_not_done_detail, visible(page.name)), back,
+                stringResource(if (allowed) R.string.change_done_detail else if (page.merge) R.string.merge_not_done_detail else R.string.change_not_done_detail, visible(page.name)), back,
                 if (page.more) stringResource(R.string.change_next) else null) { approvals.load() }
         }
     }
@@ -112,6 +122,22 @@ internal fun question(action: Action) = when (action) {
     Action.REMOVE -> R.string.change_ask_remove
 }
 
+/** The colored top of a page with something to decide: when it was asked, the question, and who asks. */
+@Composable
+internal fun AskField(asked: Instant, title: String, detail: String) {
+    val context = LocalContext.current
+    val time = DateFormat.getTimeFormat(context).format(Date.from(asked))
+    StatusIcons(NeedsYou.ground)
+    Column(Modifier.fillMaxWidth().background(NeedsYou.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+        .statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 20.dp)) {
+        Text(if (DateUtils.isToday(asked.toEpochMilli())) stringResource(R.string.change_asked_today, time)
+            else stringResource(R.string.change_asked_at, DateFormat.getMediumDateFormat(context).format(Date.from(asked)), time),
+            color = NeedsYou.text, style = MaterialTheme.typography.titleMedium)
+        Text(title, Modifier.padding(top = 8.dp).semantics { heading() }, color = NeedsYou.text, style = MaterialTheme.typography.displaySmallEmphasized)
+        Text(detail, Modifier.padding(top = 6.dp), color = NeedsYou.soft, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
 @Composable
 private fun Request(page: ApprovalPage.Ready, busy: Boolean, back: () -> Unit, decide: (String, Decision) -> Unit) {
     val request = page.request
@@ -120,15 +146,7 @@ private fun Request(page: ApprovalPage.Ready, busy: Boolean, back: () -> Unit, d
     val title = stringResource(question(request.action))
     val refuse = stringResource(R.string.change_refuse_title)
     Page {
-        StatusIcons(NeedsYou.ground)
-        Column(Modifier.fillMaxWidth().background(NeedsYou.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 20.dp)) {
-            Text(stringResource(R.string.change_asked_at, DateFormat.getMediumDateFormat(context).format(Date.from(request.asked)),
-                DateFormat.getTimeFormat(context).format(Date.from(request.asked))), color = NeedsYou.text, style = MaterialTheme.typography.titleMedium)
-            Text(title, Modifier.padding(top = 8.dp).semantics { heading() }, color = NeedsYou.text, style = MaterialTheme.typography.displaySmallEmphasized)
-            Text(stringResource(R.string.change_who, visible(request.client), page.device), Modifier.padding(top = 6.dp),
-                color = NeedsYou.soft, style = MaterialTheme.typography.bodyLarge)
-        }
+        AskField(request.asked, title, stringResource(R.string.change_who, visible(request.client), page.device))
         Body {
             Text(visible(request.name), Modifier.padding(top = 18.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
             Note(visible(listOf(request.grant, request.place).filter(String::isNotEmpty).joinToString("/")).replace("/", " / "))
@@ -168,17 +186,22 @@ private fun Request(page: ApprovalPage.Ready, busy: Boolean, back: () -> Unit, d
 @Composable
 private fun Warning(text: String) = Text(text, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
 
+/** Added and removed. The signs beside them say the same. */
+@Composable
+internal fun lineColors() = if (isSystemInDarkTheme()) Color(0xFF9BD9B9) to Color(0xFFFFB4A3) else Color(0xFF175A3D) to Color(0xFFA3331C)
+
 /** Long lines wrap, so nothing can hide beyond the edge of the screen. Signs say the same as the colors. */
 @Composable
 internal fun Lines(difference: Difference) {
     val dark = isSystemInDarkTheme()
+    val (plus, minus) = lineColors()
     val type = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
     val noBreak = stringResource(R.string.change_no_line_break)
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         difference.lines.forEach { line ->
             val (sign, ground, color) = when (line.kind) {
-                Difference.Kind.ADDED -> if (dark) Triple("+ ", Color(0xFF12332A), Color(0xFF9BD9B9)) else Triple("+ ", Color(0xFFD9EFE3), Color(0xFF175A3D))
-                Difference.Kind.REMOVED -> if (dark) Triple("- ", Color(0xFF3B1D17), Color(0xFFFFB4A3)) else Triple("- ", Color(0xFFF9E1DB), Color(0xFFA3331C))
+                Difference.Kind.ADDED -> Triple("+ ", if (dark) Color(0xFF12332A) else Color(0xFFD9EFE3), plus)
+                Difference.Kind.REMOVED -> Triple("- ", if (dark) Color(0xFF3B1D17) else Color(0xFFF9E1DB), minus)
                 else -> Triple("  ", Color.Transparent, MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val said = ApprovalPopup.said(LocalContext.current, line, sign)

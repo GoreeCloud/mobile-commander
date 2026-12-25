@@ -282,8 +282,8 @@ internal fun Note(text: String, modifier: Modifier = Modifier) = Text(text, modi
 internal fun Rule() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun RowScope.Lead(icon: ImageVector, label: String, below: String? = null) {
-    Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+private fun RowScope.Lead(icon: ImageVector, label: String, below: String? = null, tint: Color = MaterialTheme.colorScheme.primary) {
+    Icon(icon, null, Modifier.size(24.dp), tint = tint)
     Spacer(Modifier.width(16.dp))
     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
@@ -314,11 +314,12 @@ internal fun CheckRow(icon: ImageVector, label: String, on: Boolean, change: (Bo
 
 /** [leaves] marks a row that opens something outside this app. */
 @Composable
-internal fun LinkRow(icon: ImageVector, label: String, value: String? = null, leaves: Boolean = false, onClick: () -> Unit) =
+internal fun LinkRow(icon: ImageVector, label: String, value: String? = null, leaves: Boolean = false,
+                     tint: Color = MaterialTheme.colorScheme.primary, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically) {
         val stacked = largeText
-        Lead(icon, label, value.takeIf { stacked })
+        Lead(icon, label, value.takeIf { stacked }, tint)
         if (value != null && !stacked) Text(value, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))

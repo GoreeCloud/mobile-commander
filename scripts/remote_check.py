@@ -5,7 +5,7 @@ throwaway one on this computer, reached through adb, and is deleted afterwards.
 """
 import json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
 
-import stand_in_commander
+import merge_check, stand_in_commander, stand_in_merges
 
 ADDRESS = "127.0.0.1:8455"
 CODE = re.compile(r"(?:[A-Z2-7]{5}-){4}[A-Z2-7]{5}")
@@ -19,7 +19,8 @@ class Hub:
         self.changes = pathlib.Path(self.folder) / "changes"
         self.changes.mkdir()
         conf = pathlib.Path(self.folder) / "commander.json"
-        conf.write_text(json.dumps({"command": [sys.executable, str(pathlib.Path(stand_in_commander.__file__).resolve()), str(self.changes)]}))
+        conf.write_text(json.dumps({name: [sys.executable, str(pathlib.Path(program.__file__).resolve()), str(self.changes)]
+                                    for name, program in (("command", stand_in_commander), ("merges", stand_in_merges))}))
         conf.chmod(0o600)
 
     def run(self, command, *args, text=None):
@@ -306,6 +307,7 @@ def approvals(ui, hub):
     ui.tap("Back to Access")
     ui.wait("You approved backup-times.md at ", prefix=True)
     ui.passed("the Access page says what was approved")
+    merge_check.check(ui, hub, unlock)
     popup(ui, hub, decided)
     ui.capture("light-change-refused")
     ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
