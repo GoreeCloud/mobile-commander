@@ -110,7 +110,7 @@ func run(args []string) error {
 func serve(s *Store) error {
 	h := newHub(s)
 	var err error
-	if h.commander, err = s.commander(); err != nil {
+	if h.commander, h.merges, err = s.desks(); err != nil {
 		return err
 	}
 	conf, err := h.tls()
