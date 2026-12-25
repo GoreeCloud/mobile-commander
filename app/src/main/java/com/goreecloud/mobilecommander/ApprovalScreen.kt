@@ -57,10 +57,10 @@ internal fun ChangeScreen(back: () -> Unit) {
     val activity = LocalActivity.current
     DisposableEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) activity?.window?.setHideOverlayWindows(true)
-        approvals.load()
+        approvals.open()
         onDispose {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) activity?.window?.setHideOverlayWindows(false)
-            approvals.close()
+            approvals.close(redrawn = activity?.isChangingConfigurations == true)
         }
     }
     val again = stringResource(R.string.change_again)

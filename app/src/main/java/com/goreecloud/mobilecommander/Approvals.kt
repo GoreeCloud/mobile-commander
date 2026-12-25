@@ -201,6 +201,7 @@ internal class Approvals(private val app: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "approvals").apply { isDaemon = true } }
     private var turn = 0
+    private var redrawn = false
 
     fun code(): String? = try { keys.publicKey()?.let(::checkCode) } catch (_: Exception) { null }
     fun offer(): String? = if (setup == Setup.OFF) null else try { keys.publicKey()?.let(::hex) } catch (_: Exception) { null }
@@ -230,14 +231,20 @@ internal class Approvals(private val app: Context) {
         setup = next
     }
 
+    /** Turning the phone or changing to dark mode draws the page anew. What it said must not get lost. */
+    fun open() {
+        if (redrawn) redrawn = false else load()
+    }
+
     fun load() {
         if (busy) return
         page = ApprovalPage.Loading
         work { hub -> ApprovalDesk.load(hub) }
     }
 
-    fun close() {
-        if (busy) return
+    fun close(redrawn: Boolean) {
+        this.redrawn = redrawn
+        if (busy || redrawn) return
         turn++
         page = ApprovalPage.Empty
     }

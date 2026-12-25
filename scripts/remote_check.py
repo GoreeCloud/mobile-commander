@@ -185,6 +185,7 @@ def approvals(ui, hub):
     ui.require(decided("e8", "discard") and not decided("e8", "apply"), "a change can be turned down")
     ui.capture("light-change-refused")
     ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
+    ui.require(ui.match(ui.nodes(), "Turned down"), "the result stays when Android redraws the page")
     ui.capture("dark-change-refused")
     ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(3)
     stand_in_commander.propose(hub.changes, "e9", "Notes/new.md", None, b"hello\n")
