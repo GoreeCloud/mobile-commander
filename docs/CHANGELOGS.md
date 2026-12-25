@@ -123,4 +123,4 @@ Rollback: revert the pull request. No stored data changed.
 - What needs care, such as a removal, shows **Look first** in place of **Approve**.
 - A locked phone still shows only that something waits.
 - The hub passes on decisions of a second key that can only turn changes down. This needs GoreeCloud Commander 0.7.0. With older versions, Deny asks for the fingerprint each time.
-- Fixed: the button for "more below" could cover the arrow of a row. It now sits in the middle.
+- Fixed: the button for "more below" could cover the arrow of a row. It now sits beside the bar, where nothing is covered.
