@@ -146,13 +146,17 @@ def shade(ui, title):
     at = None
     for again in range(8):
         if not at:
-            if again:  # after a prompt was cancelled, Android 11 can show the list without reporting it
+            if again:
                 ui.adb("shell", "cmd", "statusbar", "collapse")
                 ui.key("KEYCODE_HOME")
             ui.adb("shell", "cmd", "statusbar", "expand-notifications")
             time.sleep(2)
         items = ui.nodes()
         at = ui.match(items, title)
+        if not at:
+            # After a cancelled prompt, Android 11 shows this list but takes the page behind it for the front window.
+            items = ui.nodes(everything=True)
+            at = ui.match(items, title)
         arrows = [ui.area(n) for n in items if n.get("content-desc") == "Expand" and ui.area(n)]
         mine = min(arrows, key=lambda hit: abs(hit[2] - at[2]), default=None) if at else None
         if at and button(items, ui, "Deny") and not (mine and abs(mine[2] - at[2]) < ui.HEIGHT * 0.05):
