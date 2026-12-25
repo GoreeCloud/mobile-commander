@@ -144,8 +144,11 @@ def button(items, ui, label):
 def shade(ui, title):
     """Open Android's list of notifications with this one pulled open, as a person does."""
     at = None
-    for _ in range(8):
-        if not at:  # a prompt that is still closing can close the list again
+    for again in range(8):
+        if not at:
+            if again:  # after a prompt was cancelled, Android 11 can show the list without reporting it
+                ui.adb("shell", "cmd", "statusbar", "collapse")
+                ui.key("KEYCODE_HOME")
             ui.adb("shell", "cmd", "statusbar", "expand-notifications")
             time.sleep(2)
         items = ui.nodes()

@@ -396,6 +396,7 @@ if __name__ == "__main__":
         digest = run()
     except Exception as error:
         failure = f"{type(error).__name__}: {error}"
+        (OUT / "failure.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True, ok=False))
         (OUT / "failure.xml").write_bytes(adb("exec-out", "cat", "/sdcard/ui.xml", binary=True, ok=False))
         (OUT / "failure-log.txt").write_text(adb("logcat", "-d", "-t", "400", ok=False))
         print("viewed:", list(viewed))
