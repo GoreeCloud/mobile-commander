@@ -32,7 +32,7 @@ You need a phone that is [paired and approved](REMOTE%20ACCESS.md) and Commander
 
 - **Approve** opens the exact lines and Android's own prompt over the app in use. Nothing is approved without the fingerprint or the screen lock.
 - **Deny** asks for the screen lock the first time. After that it takes one tap. **Deny with one tap** on the **Approve changes** page turns this off.
-- **Look first** takes the place of **Approve** for removals, programs, files that are not text, and anything too long to show in the popup.
+- **Look first** takes the place of **Approve** for removals, programs, files that are not text, and anything too long to show in the popup. Larger text leaves room for fewer lines.
 - While the phone is locked, it says only that something waits. The details come after unlocking and go away on locking.
 - Each popup answers only the change it shows. If that change is no longer the one waiting, its buttons decide nothing.
 

@@ -114,6 +114,10 @@ def unlock(ui):
     time.sleep(3)
     ui.adb("shell", "input", "text", PIN)
     ui.key("KEYCODE_ENTER")
+    for _ in range(4):  # a busy emulator can lose the key, and then the dots of the typed PIN stay
+        if not any(n.get("text") and set(n.get("text")) == {"\u2022"} for n in ui.nodes()):
+            return
+        ui.key("KEYCODE_ENTER")
 
 
 def notifications(ui):
@@ -185,6 +189,7 @@ def popup(ui, hub, decided):
     ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(2)
     ui.adb("shell", "settings", "put", "system", "font_scale", "2.0"); time.sleep(3)
     shade(ui, edit)
+    ui.require(button(ui.nodes(), ui, "Look first"), "large text keeps the buttons, and what no longer fits needs a look")
     ui.snap("light-large-popup-open")
     ui.adb("shell", "settings", "put", "system", "font_scale", "1.0"); time.sleep(3)
     press(ui, shade(ui, edit), "Approve")

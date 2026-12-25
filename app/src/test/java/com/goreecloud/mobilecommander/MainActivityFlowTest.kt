@@ -447,6 +447,18 @@ class MainActivityFlowTest {
         check("Claude wants to edit a file", "It is not text, so look at it first.")
         keys.desk.add("e4", null, long)
         check("Claude wants to make a new file", "It is too long to show here, so look at it first.")
+        // Five short lines fit, but not in large text, where Android would cut off the buttons.
+        keys.desk.add("e6", null, (1..5).joinToString("") { "line $it\n" })
+        waits(1)
+        assertEquals(listOf("Deny", "Approve"), buttons(popup("Claude wants to make a new file")))
+        RuntimeEnvironment.setFontScale(2f)
+        context.sendBroadcast(Intent(Intent.ACTION_CONFIGURATION_CHANGED))
+        ShadowLooper.idleMainLooper()
+        val large = note(ApprovalPopup.CHANGE)!!
+        assertEquals(listOf("Deny", "Look first"), buttons(large))
+        assertTrue(words(large).toString(), "It is too long to show here, so look at it first." in words(large))
+        RuntimeEnvironment.setFontScale(1f)
+        keys.desk.waiting.clear()
         // Contents that do not match the signed text are never shown, and get no buttons.
         keys.desk.add("e5", "one\n", "two\n")
         keys.desk.parts["e5 after"] = "evil\n".toByteArray()

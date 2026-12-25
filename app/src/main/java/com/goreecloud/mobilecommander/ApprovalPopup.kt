@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.view.View
 import android.widget.RemoteViews
 import com.goreecloud.mobilecommander.ChangeRequest.Action
 import com.goreecloud.mobilecommander.ChangeRequest.Decision
@@ -36,18 +37,23 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
     private var raised = ""
     private var raisedPlain = ""
 
-    /** Locking hides the details at once, and unlocking brings them back. */
+    /** Locking hides the details at once, and unlocking brings them back. Another text size changes what fits. */
     private val screen = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = draw()
+        override fun onReceive(context: Context, intent: Intent) {
+            // Turning the phone changes nothing here, and must not bring back a popup that was swiped away.
+            if (intent.action != Intent.ACTION_CONFIGURATION_CHANGED || app.resources.configuration.fontScale != textSize) draw()
+        }
     }
     private var listening = false
+    private var textSize = 1f
 
     fun listen(on: Boolean) {
         if (on == listening) return
         listening = on
-        // Only Android itself can send these three, so the receiver needs no flag.
+        // Only Android itself can send these four, so the receiver needs no flag.
         if (on) app.registerReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_CONFIGURATION_CHANGED)
         }) else app.unregisterReceiver(screen)
     }
 
@@ -85,6 +91,7 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
 
     private fun draw() {
         if (count == 0 || sending) return
+        textSize = app.resources.configuration.fontScale
         val ready = shown?.takeIf { unlocked() }
         val now = shown?.let(::token) ?: "waiting"
         val quiet = if (ready != null) raised == now else raised == now || raisedPlain == now
@@ -109,7 +116,9 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
 
     private fun details(ready: ApprovalPage.Ready, token: String): Notification.Builder {
         val request = ready.request
-        val fits = fits(ready)
+        val size = app.resources.configuration
+        val large = size.fontScale > LARGE
+        val fits = fits(ready, size.fontScale, size.screenWidthDp)
         val title = title(request)
         val text = app.getString(R.string.popup_where, visible(request.name), ready.device)
         val note = base().setContentTitle(title).setContentText(text).setContentIntent(look())
@@ -131,6 +140,11 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
         open.setTextViewText(R.id.popup_title, title)
         open.setTextViewText(R.id.popup_text, text)
         open.setTextViewText(R.id.popup_note, body)
+        if (large) {
+            for (id in listOf(R.id.popup_title, R.id.popup_text)) open.setInt(id, "setMaxLines", 1)
+            // The lines themselves matter more than the sentence about them.
+            if (fits && content is ApprovalPage.Content.Text) open.setViewVisibility(R.id.popup_note, View.GONE)
+        }
         note.setStyle(Notification.DecoratedCustomViewStyle()).setCustomBigContentView(open)
         // Before Android 12 the small form also has to be given, or it stays empty.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) note.setCustomContentView(RemoteViews(app.packageName, R.layout.popup_small).apply {
@@ -248,15 +262,26 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
         const val RESULT = 3
         private const val RESULT_MILLIS = 8_000L
         private const val MOST_ROWS = 7
-        private const val ROW = 34
+        private const val LARGE = 1.15f
 
         fun token(ready: ApprovalPage.Ready) = sha256(ready.request.statement.toByteArray())
 
-        /** Only what can be seen completely in the open popup may be approved from it. */
-        fun fits(ready: ApprovalPage.Ready): Boolean = !ready.request.askTwice && when (val content = ready.content) {
+        /**
+         * Only what can be seen completely in the open popup may be approved from it. Android gives an open popup about
+         * 250 dp beside its header and buttons, and cuts off the buttons first. The numbers below are in dp.
+         */
+        fun fits(ready: ApprovalPage.Ready, fontScale: Float, screenWidth: Int): Boolean {
+            val scale = fontScale.coerceAtLeast(1f)
+            val inRow = ((screenWidth - 128) / (7.8f * scale)).toInt()
+            val note = if (scale > LARGE) 0f else 36 * scale + 8
+            val rows = ((242 - 39 * scale - note) / (17 * scale)).toInt().coerceAtMost(MOST_ROWS)
+            return inRow > 0 && fits(ready, inRow, rows)
+        }
+
+        private fun fits(ready: ApprovalPage.Ready, inRow: Int, rows: Int): Boolean = !ready.request.askTwice && when (val content = ready.content) {
             ApprovalPage.Content.None -> true
             is ApprovalPage.Content.Text -> content.difference.lines.isNotEmpty() && content.difference.lines.none { it.open } &&
-                content.difference.lines.sumOf { (visible(it.text).length + 1) / ROW + 1 } <= MOST_ROWS
+                content.difference.lines.sumOf { (visible(it.text).length + 1) / inRow + 1 } <= rows
             else -> false
         }
 
