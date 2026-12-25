@@ -28,9 +28,11 @@ import java.util.concurrent.Executors
 /** What an approver's phone can ask its hub. The hub only carries this; Commander checks every decision. */
 internal interface ApprovalHub {
     /** [denyKeys] says that the hub passes on what a [DenyKey] signed. */
-    class Waiting(val device: String, val changes: List<String>, val denyKeys: Boolean = false)
+    class Waiting(val device: String, val changes: List<String>, val denyKeys: Boolean = false, val partial: Boolean = false)
     /** [denyKeys] says that Commander accepts what a [DenyKey] signed. */
     class Statement(val text: String, val denyKeys: Boolean = false)
+    /** Whether a merge could still happen. The hub's word, not signed: it can only keep an approval from being offered. */
+    class Now(val ready: Boolean, val moved: Boolean, val tests: List<MergeTest>, val problems: List<String>)
     /** The computer with the change gave this reason for saying no. */
     class Refused(val reason: String) : IOException()
     /** The hub answers, but the computer with the change does not. */
@@ -39,7 +41,9 @@ internal interface ApprovalHub {
     fun statement(change: String): Statement
     /** Null when the contents are larger than [most]. */
     fun contents(change: String, part: String, most: Int): ByteArray?
-    fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?)
+    fun now(change: String): Now
+    /** For a merge, whether the main version is now exactly what was tested. Null if nobody could say. */
+    fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?): Boolean?
 }
 
 /** A key that can only turn changes down, with the approval key's signature for it. Both are public data. */
@@ -137,6 +141,14 @@ internal class AndroidApprovalKeys : ApprovalKeys {
     }
 }
 
+/** A page with a request that can be answered. */
+internal interface Answerable {
+    val request: Ask
+    val more: Int
+    val denyKeys: Boolean
+    val approvable: Boolean
+}
+
 /** What the approval page shows. */
 internal sealed interface ApprovalPage {
     data object Loading : ApprovalPage
@@ -145,8 +157,28 @@ internal sealed interface ApprovalPage {
     class Unreachable(val computer: Boolean) : ApprovalPage
     /** The text to sign is not one this app understands completely, or the contents do not match it. */
     class Unsafe(val altered: Boolean) : ApprovalPage
-    class Ready(val request: ChangeRequest, val device: String, val more: Int, val content: Content, val denyKeys: Boolean = false) : ApprovalPage
-    class Done(val decision: ChangeRequest.Decision, val name: String, val more: Boolean) : ApprovalPage
+    class Ready(override val request: ChangeRequest, val device: String, override val more: Int, val content: Content,
+                override val denyKeys: Boolean = false) : ApprovalPage, Answerable {
+        override val approvable get() = content !is Content.TooLarge
+    }
+    /** A merge. [now] says what GitHub thinks of it at this moment, and can only take the approval away. */
+    class Merge(override val request: MergeRequest, override val more: Int, val tests: List<MergeTest>, val files: List<MergeFile>,
+                val now: ApprovalHub.Now, override val denyKeys: Boolean) : ApprovalPage, Answerable {
+        override val approvable get() = now.ready && !now.moved && (tests + now.tests).all { it.good } && tests.any { it.required }
+        val guard get() = request.guard || files.any { it.guard }
+        val unseen get() = request.unseen || files.any { it.unseen }
+    }
+    /** The pull request or the main version moved on, so this request can never be approved any more. */
+    class Moved(override val request: MergeRequest, override val more: Int, override val denyKeys: Boolean) : ApprovalPage, Answerable {
+        override val approvable get() = false
+    }
+    class Merged(val request: MergeRequest, val asTested: Boolean?, val atMillis: Long, val more: Boolean) : ApprovalPage
+    /** A yes that led to no merge. The words of the computer that merges only choose the title here. */
+    class NotMerged(val reason: String) : ApprovalPage {
+        val changed get() = reason.startsWith("It changed")
+        val unsure get() = !reason.contains("nothing was merged", ignoreCase = true)
+    }
+    class Done(val decision: ChangeRequest.Decision, val name: String, val more: Boolean, val merge: Boolean = false) : ApprovalPage
     /** The answer got lost, so nobody can say from here whether the change was made. */
     class Unsure(val name: String) : ApprovalPage
     class Refused(val reason: String) : ApprovalPage
@@ -165,13 +197,16 @@ internal sealed interface ApprovalPage {
 /** Loads one waiting change and checks it. Runs away from the main thread. */
 internal object ApprovalDesk {
     const val MOST_BYTES = 1 shl 20
+    /** The changed lines of a whole pull request. The program that sends them keeps to less. */
+    private const val MOST_MERGE_BYTES = 4 shl 20
     const val LIFE_SECONDS = 120L
 
     fun load(hub: ApprovalHub): ApprovalPage {
         val waiting = hub.changes()
         // The oldest first, in the order in which they were asked for.
-        val change = waiting.changes.lastOrNull() ?: return ApprovalPage.Empty
+        val change = waiting.changes.lastOrNull() ?: if (waiting.partial) throw ApprovalHub.Away() else return ApprovalPage.Empty
         val statement = hub.statement(change)
+        if (MergeRequest.isMerge(change)) return merge(hub, waiting, statement)
         val request = ChangeRequest.parse(statement.text, change) ?: return ApprovalPage.Unsafe(altered = false)
         val content = when (request.action) {
             ChangeRequest.Action.EDIT, ChangeRequest.Action.CREATE -> {
@@ -186,6 +221,17 @@ internal object ApprovalDesk {
             else -> ApprovalPage.Content.None
         }
         return ApprovalPage.Ready(request, waiting.device, waiting.changes.size - 1, content, waiting.denyKeys && statement.denyKeys)
+    }
+
+    private fun merge(hub: ApprovalHub, waiting: ApprovalHub.Waiting, statement: ApprovalHub.Statement): ApprovalPage {
+        val request = MergeRequest.parse(statement.text, waiting.changes.last()) ?: return ApprovalPage.Unsafe(altered = false)
+        val tests = hub.contents(request.change, "tests", MOST_BYTES)
+        val files = hub.contents(request.change, "files", MOST_MERGE_BYTES)
+        if (tests == null || files == null || sha256(tests) != request.tests || sha256(files) != request.files) return ApprovalPage.Unsafe(altered = true)
+        val now = hub.now(request.change)
+        if (now.moved) return ApprovalPage.Moved(request, waiting.changes.size - 1, waiting.denyKeys && statement.denyKeys)
+        return ApprovalPage.Merge(request, waiting.changes.size - 1, MergeTest.list(tests) ?: return ApprovalPage.Unsafe(altered = false),
+            MergeFile.list(files) ?: return ApprovalPage.Unsafe(altered = false), now, waiting.denyKeys && statement.denyKeys)
     }
 
     private fun compare(before: ByteArray?, after: ByteArray): ApprovalPage.Content {
@@ -306,9 +352,9 @@ internal class Approvals(private val app: Context) {
     } catch (_: Exception) { null }
 
     /** Whether Deny needs no fingerprint for this request. */
-    fun deniesAtOnce(shown: ApprovalPage.Ready) = shown.denyKeys && denyKey() != null
+    fun deniesAtOnce(shown: Answerable) = shown.denyKeys && denyKey() != null
 
-    private fun denied(shown: ApprovalPage.Ready): Reply? {
+    private fun denied(shown: Answerable): Reply? {
         val key = denyKey() ?: return null
         val until = ApprovalDesk.until(Instant.now())
         val signature = try { keys.signDeny(shown.request.signed(ChangeRequest.Decision.DISCARD, until)) } catch (_: Exception) { null }
@@ -319,7 +365,7 @@ internal class Approvals(private val app: Context) {
      * Gets one answer signed. A yes always takes the fingerprint. A no takes it only the first time, or when
      * the hub or Commander is too old for the deny key. Without an [activity] nothing can be asked.
      */
-    fun answer(activity: Activity?, shown: ApprovalPage.Ready, decision: ChangeRequest.Decision, title: String, detail: String?, done: (Reply) -> Unit) {
+    fun answer(activity: Activity?, shown: Answerable, decision: ChangeRequest.Decision, title: String, detail: String?, done: (Reply) -> Unit) {
         val quick = decision == ChangeRequest.Decision.DISCARD && shown.denyKeys
         if (quick) denied(shown)?.let { return done(it) }
         if (activity == null) return done(Reply.Cancelled)
@@ -330,7 +376,7 @@ internal class Approvals(private val app: Context) {
         ask(activity, shown, decision, title, detail, done)
     }
 
-    private fun ask(activity: Activity, shown: ApprovalPage.Ready, decision: ChangeRequest.Decision, title: String, detail: String?, done: (Reply) -> Unit) {
+    private fun ask(activity: Activity, shown: Answerable, decision: ChangeRequest.Decision, title: String, detail: String?, done: (Reply) -> Unit) {
         var until = ""
         keys.sign(activity, title, detail, { until = ApprovalDesk.until(Instant.now()); shown.request.signed(decision, until) }) { result ->
             done(when (result) {
@@ -369,9 +415,9 @@ internal class Approvals(private val app: Context) {
     }
 
     /** Signs and sends exactly the request that is on the screen. */
-    fun decide(activity: Activity, title: String, shown: ApprovalPage.Ready, decision: ChangeRequest.Decision) {
+    fun decide(activity: Activity, title: String, shown: Answerable, decision: ChangeRequest.Decision) {
         if (busy || page !== shown) return
-        if (decision == ChangeRequest.Decision.APPLY && shown.content is ApprovalPage.Content.TooLarge) return
+        if (decision == ChangeRequest.Decision.APPLY && !shown.approvable) return
         busy = true
         answer(activity, shown, decision, title, null) { reply ->
             busy = false
@@ -389,13 +435,22 @@ internal class Approvals(private val app: Context) {
                                 remember(if (decision == ChangeRequest.Decision.APPLY) Outcome.APPROVED else Outcome.TURNED_DOWN, name)
                                 popup.answered(shown.request.change)
                             }
+                            is ApprovalPage.Merged -> { remember(Outcome.APPROVED, name); popup.answered(shown.request.change) }
+                            is ApprovalPage.NotMerged -> remember(if (next.unsure) Outcome.UNSURE else Outcome.REFUSED, name)
                             is ApprovalPage.Unsure -> remember(Outcome.UNSURE, name)
                             is ApprovalPage.Refused -> remember(Outcome.REFUSED, name)
                             else -> Unit
                         }
                     }) { hub ->
-                        hub.decide(shown.request.change, decision, reply.until, hex(reply.signature), reply.deny)
-                        ApprovalPage.Done(decision, shown.request.name, shown.more > 0)
+                        val merge = shown.request as? MergeRequest
+                        val asTested = try {
+                            hub.decide(shown.request.change, decision, reply.until, hex(reply.signature), reply.deny)
+                        } catch (e: ApprovalHub.Refused) {
+                            if (merge == null || decision == ChangeRequest.Decision.DISCARD) throw e
+                            return@work ApprovalPage.NotMerged(e.reason)
+                        }
+                        if (merge != null && decision == ChangeRequest.Decision.APPLY) ApprovalPage.Merged(merge, asTested, System.currentTimeMillis(), shown.more > 0)
+                        else ApprovalPage.Done(decision, shown.request.name, shown.more > 0, merge != null)
                     }
                 }
             }

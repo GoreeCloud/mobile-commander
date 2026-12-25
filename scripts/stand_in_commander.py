@@ -46,7 +46,7 @@ def answer(folder, tool, a):
     return {"change": a["change"], "state": "applied"}
 
 
-if __name__ == "__main__":
+def serve(answer):
     folder = pathlib.Path(sys.argv[1])
     for line in sys.stdin:
         q = json.loads(line)
@@ -55,3 +55,7 @@ if __name__ == "__main__":
         except (ValueError, OSError) as e:
             value, bad = {"error": "denied", "message": str(e)}, True
         print(json.dumps({"jsonrpc": "2.0", "id": q["id"], "result": {"isError": bad, "content": [{"type": "text", "text": json.dumps(value)}]}}), flush=True)
+
+
+if __name__ == "__main__":
+    serve(answer)

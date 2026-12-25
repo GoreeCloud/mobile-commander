@@ -25,6 +25,7 @@ var (
 	errAway    = errors.New("The computer that holds the change cannot be reached.")
 	errEnded   = errors.New("the session ended")
 	changeName = regexp.MustCompile(`^e[1-9][0-9]{0,9}$`)
+	mergeName  = regexp.MustCompile(`^m[1-9][0-9]{0,9}$`)
 )
 
 // Commander is one session with GoreeCloud Commander in its approver role. That role can list
@@ -44,29 +45,36 @@ type session struct {
 	once  sync.Once
 }
 
-// commander reads which program opens a session. Without the file, approvals are off.
-func (s *Store) commander() (*Commander, error) {
+// desks reads which programs open a session: one for changes to files and, if the owner wants
+// it, one for merges on GitHub. Without the file, approvals are off.
+func (s *Store) desks() (files, merges *Commander, err error) {
 	info, err := os.Lstat(s.path(commanderFile))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
-		return nil, errors.New("commander.json must be a file only you can open (chmod 600)")
+		return nil, nil, errors.New("commander.json must be a file only you can open (chmod 600)")
 	}
 	data, err := os.ReadFile(s.path(commanderFile))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var conf struct {
 		Command []string `json:"command"`
+		Merges  []string `json:"merges"`
 	}
-	if json.Unmarshal(data, &conf) != nil || len(conf.Command) == 0 || !filepath.IsAbs(conf.Command[0]) {
-		return nil, errors.New("commander.json needs a command that starts with a full path")
+	good := func(command []string) bool { return len(command) > 0 && filepath.IsAbs(command[0]) }
+	if json.Unmarshal(data, &conf) != nil || !good(conf.Command) || conf.Merges != nil && !good(conf.Merges) {
+		return nil, nil, errors.New("commander.json needs commands that start with a full path")
 	}
-	return newCommander(conf.Command), nil
+	if conf.Merges != nil {
+		merges = newCommander(conf.Merges)
+		merges.limit = 50 * time.Second // it asks GitHub several times before and after a merge
+	}
+	return newCommander(conf.Command), merges, nil
 }
 
 func newCommander(command []string) *Commander {

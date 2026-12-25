@@ -348,19 +348,19 @@ func TestApprovalKeyNeedsTheOwner(t *testing.T) {
 
 func TestCommanderFileMustBePrivate(t *testing.T) {
 	h, _, _ := start(t)
-	if c, err := h.store.commander(); c != nil || err != nil {
+	if c, _, err := h.store.desks(); c != nil || err != nil {
 		t.Fatal(c, err)
 	}
 	file := h.store.path(commanderFile)
 	for text, ok := range map[string]bool{`{"command":["/bin/true","x"]}`: true, `{"command":["true"]}`: false, `{"command":[]}`: false, `x`: false} {
 		os.WriteFile(file, []byte(text), 0o600)
-		if c, err := h.store.commander(); (err == nil && c != nil) != ok {
+		if c, _, err := h.store.desks(); (err == nil && c != nil) != ok {
 			t.Fatal(text, err)
 		}
 	}
 	os.WriteFile(file, []byte(`{"command":["/bin/true"]}`), 0o600)
 	os.Chmod(file, 0o644)
-	if _, err := h.store.commander(); err == nil {
+	if _, _, err := h.store.desks(); err == nil {
 		t.Fatal("a file that others can read was accepted")
 	}
 }

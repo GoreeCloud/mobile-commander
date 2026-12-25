@@ -76,7 +76,7 @@ internal class RemoteHubClient(private val address: String, private val sockets:
     override fun hello() { call("GET", "/v1/hello", null) }
 
     override fun next(known: String?): HubConnection.Message? =
-        call("GET", if (known == null) "/v1/next" else "/v1/next?waiting=$known", null)?.let {
+        call("GET", if (known == null) "/v1/next" else "/v1/next?waiting=$known&merges=1", null)?.let {
             read(it) {
                 if (has("waiting")) HubConnection.Changes(getString("waiting").also(::plain), getInt("count").coerceIn(0, 100))
                 else HubConnection.Question(getString("id"), getString("read"))
@@ -86,9 +86,9 @@ internal class RemoteHubClient(private val address: String, private val sockets:
     override fun offer(key: String): Boolean =
         call("POST", "/v1/approval-key", JSONObject().put("key", key))?.let { read(it) { getBoolean("confirmed") } } ?: false
 
-    override fun changes(): ApprovalHub.Waiting = read(ask("/v1/changes")) {
+    override fun changes(): ApprovalHub.Waiting = read(ask("/v1/changes?merges=1")) {
         val names = getJSONArray("changes")
-        ApprovalHub.Waiting(visible(getString("device")).take(64), (0 until names.length()).map { names.getString(it).also(::plain) }, optBoolean("deny_keys"))
+        ApprovalHub.Waiting(visible(getString("device")).take(64), (0 until names.length()).map { names.getString(it).also(::plain) }, optBoolean("deny_keys"), optBoolean("partial"))
     }
 
     override fun statement(change: String) = read(ask("/v1/changes/${plain(change)}")) { ApprovalHub.Statement(getString("statement"), optBoolean("deny_keys")) }
@@ -107,9 +107,16 @@ internal class RemoteHubClient(private val address: String, private val sockets:
         }
     }
 
-    override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?) {
-        ask("/v1/decision", JSONObject().put("change", change).put("decision", decision.word).put("until", until).put("signature", signature)
+    override fun now(change: String): ApprovalHub.Now = read(ask("/v1/changes/${plain(change)}/now")) {
+        val problems = getJSONArray("problems")
+        ApprovalHub.Now(getBoolean("ready"), getBoolean("moved"), MergeTest.list(getJSONArray("tests")) ?: throw IOException("unknown test"),
+            (0 until problems.length()).map { visible(problems.getString(it)).take(300) })
+    }
+
+    override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?): Boolean? {
+        val done = ask("/v1/decision", JSONObject().put("change", change).put("decision", decision.word).put("until", until).put("signature", signature)
             .apply { if (deny != null) put("deny_key", deny.key).put("vouched", deny.vouched) })
+        return if (done.has("as_tested") && !done.isNull("as_tested")) read(done) { getBoolean("as_tested") } else null
     }
 
     private fun ask(path: String, body: JSONObject? = null) =

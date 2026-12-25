@@ -42,25 +42,45 @@ func tagOf(changes []string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-func (h *Hub) latest() (news, chan struct{}) {
+// knowsMerges is what a phone says about itself. One that does not say so never hears about a
+// merge, because it could neither show nor check one.
+func knowsMerges(r *http.Request) bool { return r.URL.Query().Get("merges") == "1" }
+
+func (h *Hub) latest(merges bool) (news, chan struct{}) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.news, h.changed
+	if merges {
+		return h.news[1], h.changed
+	}
+	return h.news[0], h.changed
 }
 
-func (h *Hub) announce(n news) {
+func (h *Hub) announce(now [2]news) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if n == h.news {
+	if now == h.news {
 		return
 	}
-	h.news = n
+	h.news = now
 	close(h.changed)
 	h.changed = make(chan struct{})
 }
 
-func (h *Hub) changes(ctx context.Context) ([]string, string, error) {
-	raw, err := h.commander.call(ctx, "list_proposals", object{})
+// desk is the program that holds this change, or nil.
+func (h *Hub) desk(change string) *Commander {
+	switch {
+	case changeName.MatchString(change):
+		return h.commander
+	case mergeName.MatchString(change):
+		return h.merges
+	}
+	return nil
+}
+
+func waitingAt(ctx context.Context, c *Commander, name *regexp.Regexp) ([]string, string, error) {
+	ctx, stop := context.WithTimeout(ctx, 10*time.Second) // one slow program must not hold up the other
+	defer stop()
+	raw, err := c.call(ctx, "list_proposals", object{})
 	if err != nil {
 		return nil, "", err
 	}
@@ -75,12 +95,47 @@ func (h *Hub) changes(ctx context.Context) ([]string, string, error) {
 	}
 	names := []string{}
 	for _, p := range list.Proposals {
-		if changeName.MatchString(p.Change) {
+		if name.MatchString(p.Change) {
 			names = append(names, p.Change)
 		}
 	}
-	h.announce(news{tagOf(names), len(names)})
 	return names, clean(list.Device), nil
+}
+
+// waits is what waits right now, newest first, and whether a part of it could not be asked for.
+type waits struct {
+	names   []string
+	device  string
+	partial bool
+}
+
+// changes asks what waits and tells every waiting phone. If only one of two programs answers, a
+// phone still hears about what the other one holds.
+func (h *Hub) changes(ctx context.Context, merges bool) (waits, error) {
+	files, device, err := waitingAt(ctx, h.commander, changeName)
+	count := func(names []string, err error) news {
+		if err != nil {
+			return news{Tag: away}
+		}
+		return news{tagOf(names), len(names)}
+	}
+	now := [2]news{count(files, err), count(files, err)}
+	all := waits{names: files, device: device}
+	if h.merges != nil {
+		more, label, failed := waitingAt(ctx, h.merges, mergeName)
+		both := waits{names: append(append([]string{}, more...), files...), device: device, partial: err != nil || failed != nil}
+		if device == "" {
+			both.device = label
+		}
+		if err == nil || failed == nil {
+			now[1] = count(both.names, nil)
+			if merges {
+				all, err = both, nil
+			}
+		}
+	}
+	h.announce(now)
+	return all, err
 }
 
 // lookEvery is slow because Commander keeps a receipt of every look. What the phone itself does,
@@ -100,9 +155,7 @@ func (h *Hub) watch(ctx context.Context, every time.Duration) {
 	defer tick.Stop()
 	for {
 		if h.commander != nil && h.approverHere() {
-			if _, _, err := h.changes(ctx); err != nil {
-				h.announce(news{Tag: away})
-			}
+			h.changes(ctx, true)
 		}
 		select {
 		case <-tick.C:
@@ -202,7 +255,8 @@ func (h *Hub) approvals(w http.ResponseWriter, r *http.Request, p Phone) bool {
 		if !body(&d) {
 			return true
 		}
-		if !changeName.MatchString(d.Change) || d.Decision != "apply" && d.Decision != "discard" || !lapses.MatchString(d.Until) || !signature.MatchString(d.Signature) {
+		desk := h.desk(d.Change)
+		if desk == nil || d.Decision != "apply" && d.Decision != "discard" || !lapses.MatchString(d.Until) || !signature.MatchString(d.Signature) {
 			http.Error(w, "bad decision", http.StatusBadRequest)
 			return true
 		}
@@ -216,7 +270,7 @@ func (h *Hub) approvals(w http.ResponseWriter, r *http.Request, p Phone) bool {
 			args["deny_key"], args["vouched"] = d.DenyKey, d.Vouched
 		}
 		// Once sent it must run to its end, even if the phone loses its network.
-		raw, err := h.commander.call(context.WithoutCancel(r.Context()), "decide_proposal", args)
+		raw, err := desk.call(context.WithoutCancel(r.Context()), "decide_proposal", args)
 		outcome := "ok"
 		if err != nil {
 			outcome = err.Error()
@@ -231,25 +285,41 @@ func (h *Hub) approvals(w http.ResponseWriter, r *http.Request, p Phone) bool {
 	case r.Method != "GET":
 		http.NotFound(w, r)
 	case rest == "":
-		names, device, err := h.changes(r.Context())
+		now, err := h.changes(r.Context(), knowsMerges(r))
 		if err != nil {
 			answer(nil, err)
 			return true
 		}
-		send(object{"device": device, "changes": names, "deny_keys": true})
-	case len(parts) == 1 && changeName.MatchString(parts[0]):
-		answer(h.commander.call(r.Context(), "read_proposal", object{"change": parts[0]}))
-	case len(parts) == 2 && changeName.MatchString(parts[0]) && (parts[1] == "before" || parts[1] == "after"):
+		reply := object{"device": now.device, "changes": now.names, "deny_keys": true}
+		if now.partial {
+			reply["partial"] = true
+		}
+		send(reply)
+	case h.desk(parts[0]) == nil:
+		http.NotFound(w, r)
+	case len(parts) == 1:
+		answer(h.desk(parts[0]).call(r.Context(), "read_proposal", object{"change": parts[0]}))
+	case len(parts) == 2 && mergeName.MatchString(parts[0]) && parts[1] == "now":
+		answer(h.desk(parts[0]).call(r.Context(), "read_proposal", object{"change": parts[0], "part": "now"}))
+	case len(parts) == 2 && hasPart(parts[0], parts[1]):
 		offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
 		if err != nil || offset < 0 {
 			http.Error(w, "bad offset", http.StatusBadRequest)
 			return true
 		}
-		answer(h.commander.call(r.Context(), "read_proposal", object{"change": parts[0], "part": parts[1], "offset": offset}))
+		answer(h.desk(parts[0]).call(r.Context(), "read_proposal", object{"change": parts[0], "part": parts[1], "offset": offset}))
 	default:
 		http.NotFound(w, r)
 	}
 	return true
+}
+
+// hasPart says which contents belong to which kind of change.
+func hasPart(change, part string) bool {
+	if mergeName.MatchString(change) {
+		return part == "tests" || part == "files"
+	}
+	return part == "before" || part == "after"
 }
 
 // confirm makes a phone an approver, for exactly the key whose code the owner compared.

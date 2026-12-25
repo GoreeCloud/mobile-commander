@@ -143,10 +143,23 @@ class MainActivityFlowTest {
         override fun changes(): ApprovalHub.Waiting { failure?.let { throw it }; return ApprovalHub.Waiting("Home Server", waiting.toList(), denyKeys) }
         override fun statement(change: String) = ApprovalHub.Statement(statements.getValue(change), denyKeys)
         override fun contents(change: String, part: String, most: Int) = parts["$change $part"]
-        override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?) {
+        fun addMerge(change: String, tests: ByteArray = MergeRequestTest.tests(), files: ByteArray = MergeRequestTest.files(), guard: Boolean = false, unseen: Boolean = false) {
+            parts["$change tests"] = tests
+            parts["$change files"] = files
+            statements[change] = MergeRequestTest.statement(change, tests, files, guard, unseen)
+            waiting.add(0, change)
+            now = ApprovalHub.Now(true, false, MergeTest.list(tests)!!, emptyList())
+        }
+        lateinit var now: ApprovalHub.Now
+        var asTested: Boolean? = true
+        var refuse: String? = null
+        override fun now(change: String) = now
+        override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?): Boolean? {
             failure?.let { throw it }
             decisions += listOfNotNull(change, decision.word, until, signature, deny?.key, deny?.vouched)
             waiting.remove(change)
+            refuse?.let { throw ApprovalHub.Refused(it) }
+            return asTested
         }
     }
 
@@ -235,6 +248,155 @@ class MainActivityFlowTest {
         press("Decide later")
         context.remote.unpair()
         assertNull(context.remote.approvals.last)
+        service.destroy()
+    }
+
+    // ---- Merging pull requests ----
+
+    /** Approvals are on, and the page with what waits is open. */
+    private fun look(title: String): ServiceController<RemoteAccessService> {
+        val service = setUpApprovals()
+        eventually("Connected")
+        waits(1)
+        popup("Something waits for you")
+        eventually("A change waits")
+        press("Look at it")
+        eventually(title)
+        return service
+    }
+
+    @Test fun aMergeIsShownWithItsTestsAndFilesAndSignedExactly() {
+        keys.desk.addMerge("m3")
+        val service = look("Merge this?")
+        shown("Say \"no\" clearly")
+        shown("mobile-commander, pull request 12")
+        shown("Claude asks to add this to the main version. Anyone can see it there.")
+        // Nothing about a merge can be approved from the popup, and the popup does not say what it is.
+        assertTrue(buttons(note(ApprovalPopup.CHANGE)!!).isEmpty())
+        press("Tests")
+        shown("All 2 passed")
+        shown("8 min")
+        shown("Checks the rules and the hub")
+        scenario!!.recreate()
+        shown("8 min")
+        press("Back", described = true)
+        press("What changes")
+        shown("1 line added, 1 removed")
+        press("hub.go")
+        shown("- two")
+        shown("+ 2")
+        scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        shown("The program, 1 file")
+        scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        shown("Merge this?")
+        assertEquals(0, approvalKeys.asked)
+        press("Approve merge")
+        eventually("The main version is now exactly what the tests checked.")
+        assertEquals("Merge mobile-commander #12", approvalKeys.title)
+        val (change, decision, until, signature) = keys.desk.decisions.single()
+        assertEquals("m3" to "apply", change to decision)
+        assertTrue(checked(approvalKeys.pair!!, keys.desk.statements["m3"] + "decision: apply\nuntil: $until\n", signature))
+        assertNull(note(ApprovalPopup.CHANGE))
+        press("Back to Access")
+        lastDecision("You approved mobile-commander #12 at ")
+        service.destroy()
+    }
+
+    @Test fun aMergeThatChangesTheTestsOrHidesSomethingAsksTwice() {
+        // The request says neither, but its files do.
+        keys.desk.addMerge("m3", files = MergeRequestTest.files(MergeRequestTest.file("ci/run.yml", "@@ -1 +1 @@\n-a\n+b", guard = true), MergeRequestTest.file("app/icon.png", null)))
+        val service = look("Merge this?")
+        shown("This changes the tests that protect the project. Look at what is marked before you decide.")
+        shown("Part of this can’t be shown here. Look at it on GitHub before you decide.")
+        press("icon.png")
+        shown("Its lines can’t be shown here, because it is not text or too long. Look at it on GitHub.")
+        press("Back", described = true)
+        press("run.yml")
+        shown("This file decides how the project is tested.")
+        shown("+ b")
+        press("Back", described = true)
+        absent("Approve merge")
+        press("Approve…")
+        assertEquals(0, approvalKeys.asked)
+        keys.desk.asTested = false
+        press("Yes, I am sure")
+        eventually("But the main version is not exactly what the tests checked. Look at it on GitHub.")
+        service.destroy()
+    }
+
+    @Test fun aMergeThatIsNotReadyCanOnlyBeTurnedDown() {
+        keys.desk.addMerge("m3")
+        keys.desk.now = ApprovalHub.Now(false, false, MergeTest.list(MergeRequestTest.tests("android" to "failed", "core-policy" to "running"))!!,
+            listOf("The test android failed.", "The test core-policy is still running.", "It is still a draft."))
+        val service = look("Not ready yet")
+        shown("Failed")
+        shown("Running")
+        shown("It is still a draft.")
+        absent("The test android failed.")
+        absent("Approve merge")
+        // Even if the hub calls it ready, a failed test keeps it from being approved.
+        press("Decide later")
+        keys.desk.now = ApprovalHub.Now(true, false, keys.desk.now.tests, emptyList())
+        press("Look at it")
+        eventually("Not ready yet")
+        absent("Approve merge")
+        // Nor do passed tests help if GitHub would refuse it for another reason.
+        press("Decide later")
+        keys.desk.now = ApprovalHub.Now(false, false, MergeTest.list(MergeRequestTest.tests())!!, listOf("It is still a draft."))
+        press("Look at it")
+        eventually("Not ready yet")
+        shown("It is still a draft.")
+        absent("Approve merge")
+        press("Don’t allow")
+        eventually("Turned down")
+        shown("Nothing was merged: mobile-commander #12 stays as it is.")
+        assertEquals("discard", keys.desk.decisions.single()[1])
+        service.destroy()
+    }
+
+    @Test fun aMergeThatMovedOnCannotBeApprovedAndCanBeRemoved() {
+        keys.desk.addMerge("m3")
+        keys.desk.now = ApprovalHub.Now(false, true, keys.desk.now.tests, emptyList())
+        val service = look("It changed")
+        absent("Approve merge")
+        press("Remove this request")
+        eventually("Turned down")
+        assertEquals("discard", keys.desk.decisions.single()[1])
+        service.destroy()
+    }
+
+    @Test fun aMergeThatDidNotHappenIsNeverCalledDone() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        for ((reason, title, outcome) in listOf(
+            Triple("It changed after you looked, so nothing was merged.", "It changed", Approvals.Outcome.REFUSED),
+            Triple("Nothing was merged. It is still a draft.", "Nothing was merged", Approvals.Outcome.REFUSED),
+            Triple("GitHub did not say whether it was merged. Look there before you ask again.", "Look on GitHub", Approvals.Outcome.UNSURE))) {
+            keys.desk.addMerge("m3")
+            keys.desk.refuse = reason
+            waits(1)
+            eventually("A change waits")
+            press("Look at it")
+            eventually("Merge this?")
+            press("Approve merge")
+            eventually(title)
+            shown(reason)
+            assertEquals(outcome, context.remote.approvals.last?.outcome)
+            press("Back to Access")
+        }
+        service.destroy()
+    }
+
+    @Test fun alteredTestsOrFilesOfAMergeAreNotTrusted() {
+        keys.desk.addMerge("m3")
+        keys.desk.parts["m3 files"] = MergeRequestTest.files(MergeRequestTest.file("hub/hub.go", "@@ -1 +1 @@\n-two\n+3"))
+        val service = look("Don’t trust this")
+        absent("Approve merge")
+        press("Back to Access")
+        keys.desk.parts["m3 files"] = MergeRequestTest.files()
+        keys.desk.parts["m3 tests"] = MergeRequestTest.tests("android" to "passed")
+        press("Look at it")
+        eventually("Don’t trust this")
         service.destroy()
     }
 

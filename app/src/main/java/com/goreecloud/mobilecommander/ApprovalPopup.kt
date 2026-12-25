@@ -30,6 +30,8 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "approval-popup").apply { isDaemon = true } }
     private val manager get() = app.getSystemService(NotificationManager::class.java)
     private var shown: ApprovalPage.Ready? = null
+    /** A merge is too much for a popup, so it only says that something waits. This keeps two of them apart. */
+    private var other = "waiting"
     private var count = 0
     private var turn = 0
     private var sending = false
@@ -80,6 +82,7 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
             main.post {
                 if (mine == turn) {
                     shown = page as? ApprovalPage.Ready
+                    other = (page as? Answerable)?.request?.change ?: "waiting"
                     if (page is ApprovalPage.Empty) clear() else draw()
                 }
             }
@@ -93,7 +96,7 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
         if (count == 0 || sending) return
         textSize = app.resources.configuration.fontScale
         val ready = shown?.takeIf { unlocked() }
-        val now = shown?.let(::token) ?: "waiting"
+        val now = shown?.let(::token) ?: other
         val quiet = if (ready != null) raised == now else raised == now || raisedPlain == now
         if (ready != null) raised = now else raisedPlain = now
         manager.createNotificationChannel(NotificationChannel(CHANNEL, app.getString(R.string.approvals), NotificationManager.IMPORTANCE_HIGH))
@@ -202,8 +205,9 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
 
     /** The owner answered this one inside the app, so its popup goes without waiting for the hub to say so. */
     fun answered(change: String) {
-        if (sending || shown?.request?.change != change) return
+        if (sending || (shown?.request?.change ?: other) != change) return
         shown = null
+        other = "waiting"
         manager.cancel(CHANGE)
         if (--count > 0) load()
     }
