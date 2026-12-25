@@ -1,5 +1,6 @@
 package com.goreecloud.mobilecommander
 
+import android.app.Activity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,6 +13,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -121,7 +123,7 @@ internal fun StatusIcons(over: Color) {
     val darkIcons = over.luminance() > 0.3f
     SideEffect {
         band?.value = over
-        val window = (view.context as? MainActivity)?.window ?: return@SideEffect
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkIcons
     }
 }
@@ -236,9 +238,16 @@ internal fun Page(content: @Composable ColumnScope.() -> Unit) {
         val more by remember(scroll, hidden) { derivedStateOf { scroll.maxValue != Int.MAX_VALUE && scroll.maxValue - scroll.value > hidden } }
         if (more) {
             val scope = rememberCoroutineScope()
-            FilledTonalIconButton({ scope.launch { scroll.scrollTo(scroll.value + scroll.viewportSize * 2 / 3) } },
-                Modifier.align(Alignment.BottomEnd).windowInsetsPadding(sides).navigationBarsPadding().padding(end = 12.dp, bottom = 82.dp).size(48.dp)) {
-                Icon(Icons.more, stringResource(R.string.show_more))
+            // Beside the floating bar, where the page has already faded out, it covers no row and takes no tap meant for one.
+            // A narrow screen or large text leaves no room there, so then it stays above the bar.
+            val room = (with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } - BAR_WIDTH) / 2 - 48.dp
+            val beside = room >= 0.dp && !largeText
+            IconButton({ scope.launch { scroll.scrollTo(scroll.value + scroll.viewportSize * 2 / 3) } },
+                Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
+                    .padding(end = if (beside) minOf(room / 2, 12.dp) else 12.dp, bottom = if (beside) 16.dp else 82.dp).size(48.dp)) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), Alignment.Center) {
+                    Icon(Icons.more, stringResource(R.string.show_more), Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
             }
         }
     }
@@ -341,6 +350,9 @@ internal fun OtherButton(label: String, modifier: Modifier = Modifier, onClick: 
         border = androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.outline)) {
         Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
     }
+
+/** Three places of 92 dp, with the space between and around them. */
+private val BAR_WIDTH = 288.dp
 
 /** The GoreeCloud UI floating bar, with this app's own colors. */
 @Composable

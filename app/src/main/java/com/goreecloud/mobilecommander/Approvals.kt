@@ -27,16 +27,27 @@ import java.util.concurrent.Executors
 
 /** What an approver's phone can ask its hub. The hub only carries this; Commander checks every decision. */
 internal interface ApprovalHub {
-    class Waiting(val device: String, val changes: List<String>)
+    /** [denyKeys] says that the hub passes on what a [DenyKey] signed. */
+    class Waiting(val device: String, val changes: List<String>, val denyKeys: Boolean = false)
+    /** [denyKeys] says that Commander accepts what a [DenyKey] signed. */
+    class Statement(val text: String, val denyKeys: Boolean = false)
     /** The computer with the change gave this reason for saying no. */
     class Refused(val reason: String) : IOException()
     /** The hub answers, but the computer with the change does not. */
     class Away : IOException()
     fun changes(): Waiting
-    fun statement(change: String): String
+    fun statement(change: String): Statement
     /** Null when the contents are larger than [most]. */
     fun contents(change: String, part: String, most: Int): ByteArray?
-    fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String)
+    fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?)
+}
+
+/** A key that can only turn changes down, with the approval key's signature for it. Both are public data. */
+internal class DenyKey(val key: String, val vouched: String) {
+    companion object {
+        /** What the approval key signs. The first line differs from every change, so neither can stand in for the other. */
+        fun vouch(key: String) = "GoreeCloud Commander deny key 1\nkey: $key\n"
+    }
 }
 
 /** A second key, only for decisions. Android lets it sign once for each fingerprint or screen lock. */
@@ -45,7 +56,13 @@ internal interface ApprovalKeys {
     fun publicKey(): ByteArray?
     fun delete()
     /** [text] is made after the owner has proved who they are, so its time limit starts then. */
-    fun sign(activity: Activity, title: String, text: () -> String, done: (Result) -> Unit)
+    fun sign(activity: Activity, title: String, detail: String?, text: () -> String, done: (Result) -> Unit)
+    /** Makes the key that needs an unlocked phone but no fingerprint, and returns its public half. */
+    fun createDeny(): ByteArray
+    fun denyKey(): ByteArray?
+    fun deleteDeny()
+    /** Null when the key is gone or the phone is locked. */
+    fun signDeny(text: String): ByteArray?
 
     sealed interface Result {
         class Signed(val text: String, val signature: ByteArray) : Result
@@ -73,12 +90,30 @@ internal class AndroidApprovalKeys : ApprovalKeys {
     override fun publicKey(): ByteArray? = store().getCertificate(ALIAS)?.publicKey?.encoded
     override fun delete() { store().run { if (containsAlias(ALIAS)) deleteEntry(ALIAS) } }
 
-    override fun sign(activity: Activity, title: String, text: () -> String, done: (ApprovalKeys.Result) -> Unit) {
+    override fun createDeny(): ByteArray {
+        deleteDeny()
+        return KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE).apply {
+            initialize(KeyGenParameterSpec.Builder(DENY_ALIAS, KeyProperties.PURPOSE_SIGN)
+                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256).setUnlockedDeviceRequired(true).build())
+        }.generateKeyPair().public.encoded
+    }
+    override fun denyKey(): ByteArray? = store().getCertificate(DENY_ALIAS)?.publicKey?.encoded
+    override fun deleteDeny() { store().run { if (containsAlias(DENY_ALIAS)) deleteEntry(DENY_ALIAS) } }
+    override fun signDeny(text: String): ByteArray? = try {
+        Signature.getInstance("SHA256withECDSA").run {
+            initSign(store().getKey(DENY_ALIAS, null) as? PrivateKey ?: return null)
+            update(text.toByteArray())
+            sign()
+        }
+    } catch (_: GeneralSecurityException) { null }
+
+    override fun sign(activity: Activity, title: String, detail: String?, text: () -> String, done: (ApprovalKeys.Result) -> Unit) {
         val signature = try {
             Signature.getInstance("SHA256withECDSA").apply { initSign(store().getKey(ALIAS, null) as? PrivateKey ?: return done(ApprovalKeys.Result.Lost)) }
         } catch (_: KeyPermanentlyInvalidatedException) { return done(ApprovalKeys.Result.Lost)
         } catch (_: GeneralSecurityException) { return done(ApprovalKeys.Result.Lost) }
-        BiometricPrompt.Builder(activity).setTitle(title)
+        BiometricPrompt.Builder(activity).setTitle(title).apply { if (detail != null) setDescription(detail) }
             .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
             .setConfirmationRequired(true).build()
             .authenticate(BiometricPrompt.CryptoObject(signature), CancellationSignal(), activity.mainExecutor,
@@ -98,6 +133,7 @@ internal class AndroidApprovalKeys : ApprovalKeys {
     private companion object {
         const val STORE = "AndroidKeyStore"
         const val ALIAS = "mobile_commander_approval_v1"
+        const val DENY_ALIAS = "mobile_commander_deny_v1"
     }
 }
 
@@ -109,7 +145,7 @@ internal sealed interface ApprovalPage {
     class Unreachable(val computer: Boolean) : ApprovalPage
     /** The text to sign is not one this app understands completely, or the contents do not match it. */
     class Unsafe(val altered: Boolean) : ApprovalPage
-    class Ready(val request: ChangeRequest, val device: String, val more: Int, val content: Content) : ApprovalPage
+    class Ready(val request: ChangeRequest, val device: String, val more: Int, val content: Content, val denyKeys: Boolean = false) : ApprovalPage
     class Done(val decision: ChangeRequest.Decision, val name: String, val more: Boolean) : ApprovalPage
     /** The answer got lost, so nobody can say from here whether the change was made. */
     class Unsure(val name: String) : ApprovalPage
@@ -135,7 +171,8 @@ internal object ApprovalDesk {
         val waiting = hub.changes()
         // The oldest first, in the order in which they were asked for.
         val change = waiting.changes.lastOrNull() ?: return ApprovalPage.Empty
-        val request = ChangeRequest.parse(hub.statement(change), change) ?: return ApprovalPage.Unsafe(altered = false)
+        val statement = hub.statement(change)
+        val request = ChangeRequest.parse(statement.text, change) ?: return ApprovalPage.Unsafe(altered = false)
         val content = when (request.action) {
             ChangeRequest.Action.EDIT, ChangeRequest.Action.CREATE -> {
                 val before = part(hub, request, "before", request.before)
@@ -148,7 +185,7 @@ internal object ApprovalDesk {
             }
             else -> ApprovalPage.Content.None
         }
-        return ApprovalPage.Ready(request, waiting.device, waiting.changes.size - 1, content)
+        return ApprovalPage.Ready(request, waiting.device, waiting.changes.size - 1, content, waiting.denyKeys && statement.denyKeys)
     }
 
     private fun compare(before: ByteArray?, after: ByteArray): ApprovalPage.Content {
@@ -183,6 +220,14 @@ internal class Approvals(private val app: Context) {
     class Last(val outcome: Outcome, val name: String, val atMillis: Long)
     enum class Outcome { APPROVED, TURNED_DOWN, UNSURE, REFUSED }
 
+    sealed interface Reply {
+        class Signed(val decision: ChangeRequest.Decision, val until: String, val signature: ByteArray, val deny: DenyKey? = null) : Reply
+        data object Cancelled : Reply
+        data object Lost : Reply
+    }
+
+    val popup = ApprovalPopup(app, this)
+
     var keys: ApprovalKeys = AndroidApprovalKeys()
         internal set
     var setup by mutableStateOf(RemoteChoices(app).approvals)
@@ -195,6 +240,10 @@ internal class Approvals(private val app: Context) {
     var busy by mutableStateOf(false)
         private set
 
+    /** The approval key's signature for the deny key. Null while turning down still needs the fingerprint. */
+    var vouched by mutableStateOf(RemoteChoices(app).denyVouched)
+        private set
+    /** Kept for the Access page. */
     var last by mutableStateOf<Last?>(null)
         private set
 
@@ -214,6 +263,8 @@ internal class Approvals(private val app: Context) {
     } catch (_: Exception) { false } // Android's key storage reports faults with many exception types
 
     fun end() {
+        endDeny()
+        popup.clear()
         try { keys.delete() } catch (_: Exception) { }
         save(Setup.OFF)
         told(0)
@@ -226,9 +277,77 @@ internal class Approvals(private val app: Context) {
     fun confirmed(yes: Boolean) { if (setup != Setup.OFF) save(if (yes) Setup.CONFIRMED else Setup.OFFERED) }
     fun told(count: Int) { waiting = count }
 
+    // ---- Turning down with one tap ----
+
+    fun endDeny() {
+        try { keys.deleteDeny() } catch (_: Exception) { } // without the saved signature the key has no use
+        RemoteChoices(app).denyVouched = null
+        vouched = null
+    }
+
+    /** One fingerprint, once: the approval key vouches for a key that can only turn changes down. */
+    fun beginDeny(activity: Activity, title: String, detail: String, done: (Reply?) -> Unit) {
+        val key = try { hex(keys.createDeny()) } catch (_: Exception) { return done(Reply.Cancelled) } // key storage fails with many types
+        keys.sign(activity, title, detail, { DenyKey.vouch(key) }) { result ->
+            when (result) {
+                is ApprovalKeys.Result.Signed -> {
+                    vouched = hex(result.signature)
+                    RemoteChoices(app).denyVouched = vouched
+                    done(null)
+                }
+                ApprovalKeys.Result.Cancelled -> { endDeny(); done(Reply.Cancelled) }
+                ApprovalKeys.Result.Lost -> { end(); done(Reply.Lost) }
+            }
+        }
+    }
+
+    private fun denyKey(): DenyKey? = try {
+        vouched?.let { signature -> keys.denyKey()?.let { DenyKey(hex(it), signature) } }
+    } catch (_: Exception) { null }
+
+    /** Whether Deny needs no fingerprint for this request. */
+    fun deniesAtOnce(shown: ApprovalPage.Ready) = shown.denyKeys && denyKey() != null
+
+    private fun denied(shown: ApprovalPage.Ready): Reply? {
+        val key = denyKey() ?: return null
+        val until = ApprovalDesk.until(Instant.now())
+        val signature = try { keys.signDeny(shown.request.signed(ChangeRequest.Decision.DISCARD, until)) } catch (_: Exception) { null }
+        return signature?.let { Reply.Signed(ChangeRequest.Decision.DISCARD, until, it, key) }
+    }
+
+    /**
+     * Gets one answer signed. A yes always takes the fingerprint. A no takes it only the first time, or when
+     * the hub or Commander is too old for the deny key. Without an [activity] nothing can be asked.
+     */
+    fun answer(activity: Activity?, shown: ApprovalPage.Ready, decision: ChangeRequest.Decision, title: String, detail: String?, done: (Reply) -> Unit) {
+        val quick = decision == ChangeRequest.Decision.DISCARD && shown.denyKeys
+        if (quick) denied(shown)?.let { return done(it) }
+        if (activity == null) return done(Reply.Cancelled)
+        if (quick) return beginDeny(activity, title, app.getString(R.string.popup_deny_once)) { failed ->
+            // A phone whose key storage cannot use the new key still has to be able to say no.
+            (failed ?: denied(shown))?.let(done) ?: ask(activity, shown, decision, title, detail, done)
+        }
+        ask(activity, shown, decision, title, detail, done)
+    }
+
+    private fun ask(activity: Activity, shown: ApprovalPage.Ready, decision: ChangeRequest.Decision, title: String, detail: String?, done: (Reply) -> Unit) {
+        var until = ""
+        keys.sign(activity, title, detail, { until = ApprovalDesk.until(Instant.now()); shown.request.signed(decision, until) }) { result ->
+            done(when (result) {
+                is ApprovalKeys.Result.Signed -> Reply.Signed(decision, until, result.signature)
+                ApprovalKeys.Result.Cancelled -> Reply.Cancelled
+                ApprovalKeys.Result.Lost -> { end(); Reply.Lost }
+            })
+        }
+    }
+
     private fun save(next: Setup) {
         RemoteChoices(app).approvals = next
         setup = next
+    }
+
+    fun remember(outcome: Outcome, name: String) {
+        if (setup != Setup.OFF) last = Last(outcome, name, System.currentTimeMillis())
     }
 
     /** Turning the phone or changing to dark mode draws the page anew. What it said must not get lost. */
@@ -254,26 +373,28 @@ internal class Approvals(private val app: Context) {
         if (busy || page !== shown) return
         if (decision == ChangeRequest.Decision.APPLY && shown.content is ApprovalPage.Content.TooLarge) return
         busy = true
-        var until = ""
-        keys.sign(activity, title, { until = ApprovalDesk.until(Instant.now()); shown.request.signed(decision, until) }) { result ->
+        answer(activity, shown, decision, title, null) { reply ->
             busy = false
             when {
+                reply is Reply.Lost -> page = ApprovalPage.KeyLost
                 page !== shown -> Unit
-                result is ApprovalKeys.Result.Lost -> { end(); page = ApprovalPage.KeyLost }
-                result is ApprovalKeys.Result.Signed -> {
+                reply is Reply.Signed -> {
                     page = ApprovalPage.Loading
                     busy = true
                     // The Access page says it too, even if this page was left before the answer came.
-                    val remember = { outcome: Outcome -> last = Last(outcome, shown.request.name, System.currentTimeMillis()) }
                     work(lost = ApprovalPage.Unsure(shown.request.name), ended = { next ->
+                        val name = shown.request.name
                         when (next) {
-                            is ApprovalPage.Done -> remember(if (decision == ChangeRequest.Decision.APPLY) Outcome.APPROVED else Outcome.TURNED_DOWN)
-                            is ApprovalPage.Unsure -> remember(Outcome.UNSURE)
-                            is ApprovalPage.Refused -> remember(Outcome.REFUSED)
+                            is ApprovalPage.Done -> {
+                                remember(if (decision == ChangeRequest.Decision.APPLY) Outcome.APPROVED else Outcome.TURNED_DOWN, name)
+                                popup.answered(shown.request.change)
+                            }
+                            is ApprovalPage.Unsure -> remember(Outcome.UNSURE, name)
+                            is ApprovalPage.Refused -> remember(Outcome.REFUSED, name)
                             else -> Unit
                         }
                     }) { hub ->
-                        hub.decide(shown.request.change, decision, until, hex(result.signature))
+                        hub.decide(shown.request.change, decision, reply.until, hex(reply.signature), reply.deny)
                         ApprovalPage.Done(decision, shown.request.name, shown.more > 0)
                     }
                 }
@@ -293,7 +414,7 @@ internal class Approvals(private val app: Context) {
             } catch (_: ApprovalHub.Away) { lost ?: ApprovalPage.Unreachable(computer = true)
             } catch (_: Exception) { lost ?: ApprovalPage.Unreachable(computer = false) } // key storage and TLS fail with many types
             main.post {
-                if (setup != Setup.OFF) ended(next)
+                ended(next)
                 if (mine == turn) { busy = false; page = next }
             }
         }

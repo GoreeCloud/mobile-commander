@@ -83,6 +83,35 @@
     <string name="change_refuse">Don’t allow</string>
     <string name="change_refuse_title">Turn this change down</string>
     <string name="change_later">Decide later</string>
+    <string name="approvals_quick">Deny with one tap</string>
+    <string name="approvals_quick_detail">Turning a change down then needs no fingerprint. Approving always does.</string>
+    <string name="popup_waits">Something waits for you</string>
+    <string name="popup_unlock">Unlock your phone to see what it is.</string>
+    <string name="popup_edit">%1$s wants to edit a file</string>
+    <string name="popup_create">%1$s wants to add a file</string>
+    <string name="popup_folder">%1$s wants to add a folder</string>
+    <string name="popup_move">%1$s wants to move a file</string>
+    <string name="popup_move_folder">%1$s wants to move a folder</string>
+    <string name="popup_remove">%1$s wants to remove a file</string>
+    <string name="popup_remove_folder">%1$s wants to remove a folder</string>
+    <string name="popup_where">%1$s on %2$s</string>
+    <string name="popup_one_of">1 of %1$d</string>
+    <string name="popup_moves">Moves to %1$s</string>
+    <string name="popup_checked">This phone checked that these are the exact lines.</string>
+    <string name="popup_careful_remove">Look at it before you allow a removal.</string>
+    <string name="popup_careful_program">It can be run as a program, so look at it first.</string>
+    <string name="popup_careful_not_text">It is not text, so look at it first.</string>
+    <string name="popup_careful_long">It is too long to show here, so look at it first.</string>
+    <string name="popup_deny">Deny</string>
+    <string name="popup_look">Look first</string>
+    <string name="popup_deny_once">Your screen lock is needed this once. After that, Deny works with one tap.</string>
+    <string name="popup_approve_edit">Approve this edit</string>
+    <string name="popup_approve_move">Approve this move</string>
+    <string name="popup_approve_new">Approve this addition</string>
+    <string name="popup_done_edit">%1$s is changed. An undo copy is kept on %2$s.</string>
+    <string name="popup_denied">Nothing changed</string>
+    <string name="popup_denied_detail">You turned down the change to %1$s.</string>
+    <string name="popup_unsure">Open the app to see whether %1$s still waits.</string>
 
     <!-- Setup -->
     <string name="guide_step">Step %1$d of %2$d</string>

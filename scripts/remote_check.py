@@ -114,6 +114,146 @@ def unlock(ui):
     time.sleep(3)
     ui.adb("shell", "input", "text", PIN)
     ui.key("KEYCODE_ENTER")
+    for _ in range(4):  # a busy emulator can lose the key, and then the dots of the typed PIN stay
+        if not any(n.get("text") and set(n.get("text")) == {"\u2022"} for n in ui.nodes()):
+            return
+        ui.key("KEYCODE_ENTER")
+
+
+def notifications(ui):
+    return ui.adb("shell", "dumpsys", "notification", "--noredact")
+
+
+def told(ui, title, picture=None):
+    """Wait for a notification. The popup itself is on the screen for a few seconds only, so take its picture at once."""
+    for _ in range(180):
+        if f"android.title=String ({title})" in notifications(ui).split("mArchive=")[0]:  # the rest is Android's history
+            time.sleep(0.7)
+            if picture:
+                ui.snap(picture)
+            return
+        time.sleep(0.4)
+    raise AssertionError("no notification: " + title)
+
+
+def button(items, ui, label):
+    """Some Android versions write the buttons of a notification in capitals."""
+    return ui.match(items, label) or ui.match(items, label.upper())
+
+
+def shade(ui, title):
+    """Open Android's list of notifications with this one pulled open, as a person does."""
+    at = None
+    for again in range(8):
+        if not at:
+            if again:
+                ui.adb("shell", "cmd", "statusbar", "collapse")
+                ui.key("KEYCODE_HOME")
+            ui.adb("shell", "cmd", "statusbar", "expand-notifications")
+            time.sleep(2)
+        items = ui.nodes()
+        at = ui.match(items, title)
+        if not at:
+            # After a cancelled prompt, Android 11 shows this list but takes the page behind it for the front window.
+            items = ui.nodes(everything=True)
+            at = ui.match(items, title)
+        arrows = [ui.area(n) for n in items if n.get("content-desc") == "Expand" and ui.area(n)]
+        mine = min(arrows, key=lambda hit: abs(hit[2] - at[2]), default=None) if at else None
+        if at and button(items, ui, "Deny") and not (mine and abs(mine[2] - at[2]) < ui.HEIGHT * 0.05):
+            return items
+        if mine:
+            ui.adb("shell", "input", "tap", str(mine[1]), str(mine[2]))
+        time.sleep(1.5)
+    raise AssertionError("the popup could not be pulled open")
+
+
+def press(ui, items, label):
+    _, x, y = button(items, ui, label)
+    ui.adb("shell", "input", "tap", str(x), str(y))
+
+
+def until(true, seconds=20):
+    end = time.time() + seconds
+    while time.time() < end:
+        if true():
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def popup(ui, hub, decided):
+    """Approve and Deny without opening the app, on real Android."""
+    new, edit = "Claude wants to add a file", "Claude wants to edit a file"
+    ui.key("KEYCODE_HOME")
+    stand_in_commander.propose(hub.changes, "e8", "Notes/backup-times.md", b"# Backup times\n- Photos: every Sunday\nKept for 90 days\n",
+                               b"# Backup times\n- Photos: every night\n- Documents: every night\nKept for 90 days\n")
+    told(ui, edit, "light-popup")
+    items = shade(ui, edit)
+    ui.snap("light-popup-open")
+    ui.require(all(button(items, ui, text) for text in ("- - Photos: every Sunday", "+ - Photos: every night", "+ - Documents: every night", "Approve")),
+               "the popup shows the exact lines with Deny and Approve")
+    ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
+    shade(ui, edit)
+    ui.snap("dark-popup-open")
+    ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(2)
+    ui.adb("shell", "settings", "put", "system", "font_scale", "2.0"); time.sleep(3)
+    shade(ui, edit)
+    ui.require(button(ui.nodes(), ui, "Look first"), "large text keeps the buttons, and what no longer fits needs a look")
+    ui.snap("light-large-popup-open")
+    ui.adb("shell", "settings", "put", "system", "font_scale", "1.0"); time.sleep(3)
+    press(ui, shade(ui, edit), "Approve")
+    time.sleep(3)
+    ui.snap("light-popup-approve")
+    for _ in range(3):  # on Android 11 the first Back only closes the keyboard
+        if ui.PKG + "/.DecideActivity" in ui.resumed() or "ConfirmDevice" in ui.resumed():
+            ui.key("KEYCODE_BACK")
+    ui.require((hub.changes / "e8.json").exists(), "without the screen lock the popup approves nothing")
+    press(ui, shade(ui, edit), "Approve")
+    unlock(ui)
+    ui.require(until(lambda: decided("e8", "apply")), "a change is approved from the popup with the screen lock")
+    told(ui, "Done", "light-popup-done")
+    ui.require(ui.PKG not in ui.resumed(), "the app never opened")
+
+    stand_in_commander.propose(hub.changes, "e9", "Notes/new.md", None, b"hello\n")
+    told(ui, new)
+    press(ui, shade(ui, new), "Deny")
+    unlock(ui)
+    ui.require(until(lambda: decided("e9", "discard")), "the first Deny takes the screen lock")
+    stand_in_commander.propose(hub.changes, "e10", "Notes/new.md", None, b"hello\n")
+    told(ui, new)
+    time.sleep(6)
+    press(ui, shade(ui, new), "Deny")
+    ui.require(until(lambda: decided("e10", "discard")), "after that, Deny works with one tap")
+    ui.require((hub.changes / "discard-e10").read_text() == "deny key", "it is signed with the key that can only turn down")
+    told(ui, "Nothing changed", "light-popup-denied")
+    ui.adb("shell", "cmd", "statusbar", "collapse")
+
+    ui.key("KEYCODE_SLEEP")
+    time.sleep(10)
+    stand_in_commander.propose(hub.changes, "e11", "Notes/hidden-name.md", None, b"hidden words\n")
+    told(ui, "Something waits for you")
+    ui.require("hidden-name" not in notifications(ui), "a locked phone shows only that something waits")
+    ui.key("KEYCODE_WAKEUP")
+    ui.snap("light-popup-locked")
+    ui.adb("shell", "wm", "dismiss-keyguard")
+    unlock(ui)
+    told(ui, new, "light-popup-unlocked")
+    ui.require("hidden-name.md" in notifications(ui), "unlocking brings the details")
+    press(ui, shade(ui, new), "Deny")
+    ui.require(until(lambda: decided("e11", "discard")), "it can then be answered")
+    ui.adb("shell", "cmd", "statusbar", "collapse")
+
+    stand_in_commander.propose(hub.changes, "e12", "Notes/old.md", b"old\n", None)
+    remove = "Claude wants to remove a file"
+    told(ui, remove, "light-popup-careful")
+    items = shade(ui, remove)
+    ui.require(button(items, ui, "Look first") and not button(items, ui, "Approve"), "a removal cannot be approved from the popup")
+    ui.snap("light-popup-careful-open")
+    press(ui, items, "Look first")
+    ui.wait("Allow this removal?")
+    ui.tap("Don\u2019t allow")
+    ui.wait("Turned down")
+    ui.require((hub.changes / "discard-e12").read_text() == "deny key", "the page turns down with one tap as well")
 
 
 def approvals(ui, hub):
@@ -141,16 +281,8 @@ def approvals(ui, hub):
     ui.require(ok and key.startswith("3059"), "the right approval code is confirmed")
     (hub.changes / "key").write_text(key)
     ui.key("KEYCODE_HOME")
-    for _ in range(90):
-        if "A change waits" in ui.adb("shell", "dumpsys", "notification", "--noredact"):
-            break
-        time.sleep(1)
-    notes = ui.adb("shell", "dumpsys", "notification", "--noredact")
-    ui.require("A change waits" in notes and "backup-times" not in notes, "the notification says that something waits, not what")
-    ui.adb("shell", "cmd", "statusbar", "expand-notifications")
-    time.sleep(2)
-    note = ui.match(ui.nodes(), "A change waits")
-    ui.adb("shell", "input", "tap", str(note[1]), str(note[2]))
+    told(ui, "Claude wants to edit a file")
+    press(ui, shade(ui, "Claude wants to edit a file"), "Claude wants to edit a file")
     ui.wait("Allow this edit?")
     ui.passed("the notification opens the change")
     ui.capture("light-change", 2)
@@ -171,35 +303,31 @@ def approvals(ui, hub):
     ui.wait("Done")
     ui.require(decided("e7", "apply"), "a change approved with the screen lock is accepted")
     ui.capture("light-change-done")
-    stand_in_commander.propose(hub.changes, "e8", "Notes/new.md", None, b"hello\n")
     ui.tap("Back to Access")
     ui.wait("You approved backup-times.md at ", prefix=True)
     ui.passed("the Access page says what was approved")
-    ui.wait("A change waits", seconds=60)
-    ui.capture("light-change-waits")
-    ui.tap("Look at it")
-    ui.wait("Allow this new file?")
-    ui.tap("Don\u2019t allow")
-    unlock(ui)
-    ui.wait("Turned down")
-    ui.require(decided("e8", "discard") and not decided("e8", "apply"), "a change can be turned down")
+    popup(ui, hub, decided)
     ui.capture("light-change-refused")
     ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
     ui.require(ui.match(ui.nodes(), "Turned down"), "the result stays when Android redraws the page")
     ui.capture("dark-change-refused")
     ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(3)
-    stand_in_commander.propose(hub.changes, "e9", "Notes/new.md", None, b"hello\n")
+    stand_in_commander.propose(hub.changes, "e13", "Notes/new.md", None, b"hello\n")
     ui.tap("Back to Access")
-    ui.wait("You turned down new.md at ", prefix=True)
+    ui.wait("You turned down old.md at ", prefix=True)
     ui.capture("light-last-decision")
     ui.wait("A change waits", seconds=60)
+    ui.capture("light-change-waits")
+    ui.tap("Approve changes")
+    ui.capture("light-approvals-on")
+    ui.go("Back")
     ui.adb("shell", "locksettings", "clear", "--old", PIN)
     ui.tap("Look at it")
     ui.wait("Allow this new file?")
     ui.tap("Approve")
     ui.wait("Set up approvals again")
-    ui.require((hub.changes / "e9.json").exists(), "removing the screen lock ends the key")
-    (hub.changes / "e9.json").unlink()
+    ui.require((hub.changes / "e13.json").exists(), "removing the screen lock ends the key")
+    (hub.changes / "e13.json").unlink()
     hub.run("no-approver", "phone")
     ui.tap("Back to Access")
     ui.wait("Connected", seconds=60)

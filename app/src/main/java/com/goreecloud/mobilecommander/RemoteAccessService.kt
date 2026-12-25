@@ -47,6 +47,9 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
         if (intent?.action == STOP) {
             remote.stop()
             stopSelf()
+        } else if (intent?.action == ApprovalPopup.DENY) {
+            // The popup is gone once this service ends, so this can only be a late tap.
+            if (worker == null) stopSelf() else remote.approvals.popup.deny(intent.getStringExtra(ApprovalPopup.TOKEN))
         } else if (worker == null) begin()
         return START_NOT_STICKY
     }
@@ -78,6 +81,7 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
                 changes = { count -> main.post { waiting(count) } })
             getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network, main)
             watching = true
+            remote.approvals.popup.listen(true)
             worker = thread(name = "remote-access", isDaemon = true) { agent.run() }
         } catch (_: Exception) { // key storage and Android's start rules fail with many types; none may leave it running
             remote.stop(RemoteAccess.End.FAILED)
@@ -144,12 +148,10 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
         refresh()
     }
 
-    /** Tells the owner that something waits, never what: notifications can show on a locked screen. */
     private fun waiting(count: Int) {
         if (grant?.active() != true) return
-        val more = count > remote.approvals.waiting
         remote.approvals.told(count)
-        if (count == 0) manager(this).cancel(CHANGES) else if (more) manager(this).notify(CHANGES, changeNotification(count))
+        remote.approvals.popup.told(count)
     }
 
     private fun refresh() { if (canNotify(this)) manager(this).notify(NOTIFICATION, notification()) }
@@ -159,7 +161,7 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
         if (watching) getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         watching = false
         remote.blocked = false
-        manager(this).cancel(CHANGES)
+        remote.approvals.popup.run { listen(false); clear() }
         grant?.stop()
         worker?.interrupt()
         // Closing a socket is network work, which Android forbids on the main thread.
@@ -172,21 +174,6 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
     override fun onDestroy() {
         if (remote.runtime === this) remote.stop(RemoteAccess.End.FAILED)
         super.onDestroy()
-    }
-
-    private fun changeNotification(count: Int): Notification {
-        manager(this).createNotificationChannel(NotificationChannel(CHANGES_CHANNEL, getString(R.string.approvals),
-            NotificationManager.IMPORTANCE_HIGH))
-        val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN_CHANGE)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CHANGES_CHANNEL)
-            .setSmallIcon(R.drawable.commander_notification)
-            .setContentTitle(resources.getQuantityString(R.plurals.change_waits, count, count))
-            .setContentText(getString(R.string.change_waits_line))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .setCategory(Notification.CATEGORY_STATUS)
-            .build()
     }
 
     private fun notification(): Notification {
@@ -217,8 +204,6 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
         private const val STOP = "com.goreecloud.mobilecommander.STOP_REMOTE_ACCESS"
         private const val CHANNEL = "remote_access"
         private const val NOTIFICATION = 1
-        private const val CHANGES_CHANNEL = "changes"
-        private const val CHANGES = 2
         private const val CHECK_MILLIS = 5_000L
         const val LIMIT_MILLIS = 60 * 60_000L
         private fun limit(unlimited: Boolean) = LIMIT_MILLIS.takeUnless { unlimited }

@@ -161,6 +161,30 @@ func TestApproverReadsAndDecides(t *testing.T) {
 	r.want("POST", "/v1/decision", decision, 409, `"refused":"The signature does not match."`)
 }
 
+func TestADenyKeyIsPassedOnOnlyToTurnDown(t *testing.T) {
+	r := newRig(t, true)
+	_, quick := approvalKey(t)
+	extra := `,"deny_key":"` + quick + `","vouched":"` + strings.Repeat("cd", 70) + `"}`
+	down := strings.Replace(strings.TrimSuffix(decision, "}")+extra, "apply", "discard", 1)
+	if got := r.want("POST", "/v1/decision", down, 200, `"deny_key":"`+quick+`"`); !strings.Contains(got, `"vouched":"cdcd`) {
+		t.Fatal(got)
+	}
+	if got := r.want("POST", "/v1/decision", decision, 200, "decide_proposal"); strings.Contains(got, "deny_key") {
+		t.Fatal(got)
+	}
+	before := r.calls()
+	for _, bad := range []string{
+		strings.Replace(down, "discard", "apply", 1), strings.Replace(down, quick, "", 1), strings.Replace(down, quick, quick+"00", 1),
+		strings.Replace(down, strings.Repeat("cd", 70), "", 1), strings.Replace(down, "cdcd", "zz", 1),
+	} {
+		r.want("POST", "/v1/decision", bad, 400, "bad decision")
+	}
+	if r.calls() != before {
+		t.Fatal("a bad decision reached Commander")
+	}
+	r.want("GET", "/v1/changes", "", 200, `"deny_keys":true`)
+}
+
 func TestOnlyApproversSeeChanges(t *testing.T) {
 	r := newRig(t, false)
 	r.put("waiting", "e12")
@@ -402,4 +426,25 @@ func TestWithRealCommander(t *testing.T) {
 		t.Fatal("a change that was turned down happened")
 	}
 	r.want("GET", "/v1/changes", "", 200, `"changes":[]`)
+
+	// A second key that the approver vouched for turns down, and never approves.
+	quick, public2 := approvalKey(t)
+	third := propose("one", "1")
+	quickly := func(says, sends string, by *ecdsa.PrivateKey) string {
+		var d object
+		json.Unmarshal([]byte(sign(third, says, sends, quick)), &d)
+		sum := sha256.Sum256([]byte("GoreeCloud Commander deny key 1\nkey: " + public2 + "\n"))
+		v, _ := ecdsa.SignASN1(rand.Reader, by, sum[:])
+		d["deny_key"], d["vouched"] = public2, hex.EncodeToString(v)
+		b, _ := json.Marshal(d)
+		return string(b)
+	}
+	r.want("GET", "/v1/changes/"+third, "", 200, `"deny_keys":true`)
+	r.want("POST", "/v1/decision", quickly("apply", "apply", key), 400, "bad decision")
+	r.want("POST", "/v1/decision", quickly("discard", "discard", stranger), 409, "signature")
+	r.want("POST", "/v1/decision", sign(third, "apply", "apply", quick), 409, "signature")
+	r.want("POST", "/v1/decision", quickly("discard", "discard", key), 200, "discarded")
+	if file() != "one\n2\n" {
+		t.Fatal("a change that was turned down happened")
+	}
 }

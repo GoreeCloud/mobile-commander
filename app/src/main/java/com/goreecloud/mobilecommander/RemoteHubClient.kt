@@ -88,10 +88,10 @@ internal class RemoteHubClient(private val address: String, private val sockets:
 
     override fun changes(): ApprovalHub.Waiting = read(ask("/v1/changes")) {
         val names = getJSONArray("changes")
-        ApprovalHub.Waiting(visible(getString("device")).take(64), (0 until names.length()).map { names.getString(it).also(::plain) })
+        ApprovalHub.Waiting(visible(getString("device")).take(64), (0 until names.length()).map { names.getString(it).also(::plain) }, optBoolean("deny_keys"))
     }
 
-    override fun statement(change: String): String = read(ask("/v1/changes/${plain(change)}")) { getString("statement") }
+    override fun statement(change: String) = read(ask("/v1/changes/${plain(change)}")) { ApprovalHub.Statement(getString("statement"), optBoolean("deny_keys")) }
 
     override fun contents(change: String, part: String, most: Int): ByteArray? {
         val out = ByteArrayOutputStream()
@@ -107,8 +107,9 @@ internal class RemoteHubClient(private val address: String, private val sockets:
         }
     }
 
-    override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String) {
-        ask("/v1/decision", JSONObject().put("change", change).put("decision", decision.word).put("until", until).put("signature", signature))
+    override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?) {
+        ask("/v1/decision", JSONObject().put("change", change).put("decision", decision.word).put("until", until).put("signature", signature)
+            .apply { if (deny != null) put("deny_key", deny.key).put("vouched", deny.vouched) })
     }
 
     private fun ask(path: String, body: JSONObject? = null) =
