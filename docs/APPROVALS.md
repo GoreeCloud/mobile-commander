@@ -36,7 +36,7 @@ You need a phone that is [paired and approved](REMOTE%20ACCESS.md) and Commander
 - **Nothing hides.** Long lines wrap. Characters that cannot be seen or that reorder text are shown by number. A change that is too long, over 1 MiB or 2,000 lines, can only be turned down on the phone.
 - **Removing something, or adding a program or a file that is not text, asks twice.**
 - **A decision lasts two minutes** and counts for one change. Commander accepts it once.
-- **A lost answer is called unsure**, never done, and is not sent again by itself.
+- **A lost answer is called unsure**, never done, and is not sent again by itself. The Access page repeats what became of the last decision, until the app ends.
 - **Notifications say only that something waits**, because they can show on a locked screen. Other apps cannot draw over the request on Android 12 or later.
 - Phones that are not approvers cannot see that a change exists.
 
@@ -44,6 +44,6 @@ The hub can hold messages back or show the wrong computer name. It cannot make u
 
 ## Not finished
 
-- **No real phone or fingerprint has been used yet.** Emulators with Android 11 and 16 use the real key storage and prompt with a PIN.
+- **Tried on one phone,** with Android 16: two changes were approved and one was turned down. Emulators with Android 11 and 16 do the same with a PIN on every change to this app.
 - Commands are not covered. Commander asks for approval of file changes only.
 - The phone must have remote access on to hear about a change.

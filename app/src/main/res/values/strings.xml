@@ -48,6 +48,10 @@
     <string name="change_done_detail">The change to %1$s was made. An undo copy is kept on the computer.</string>
     <string name="change_not_done">Turned down</string>
     <string name="change_not_done_detail">Nothing was changed: %1$s stays as it is.</string>
+    <string name="last_approved">You approved %1$s at %2$s.</string>
+    <string name="last_turned_down">You turned down %1$s at %2$s.</string>
+    <string name="last_unsure">Your answer about %1$s at %2$s may not have arrived.</string>
+    <string name="last_refused">Your answer about %1$s at %2$s was not accepted.</string>
     <string name="change_asked_at">Asked %1$s, %2$s</string>
     <string name="change_who">%1$s asks to do this on %2$s.</string>
     <string name="change_ask_edit">Allow this edit?</string>

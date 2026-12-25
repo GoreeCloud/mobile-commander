@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const hubVersion = "0.1.0-dev.8"
+const hubVersion = "0.1.0-dev.9"
 
 const usage = `usage: mc-hub COMMAND FOLDER ...
 
@@ -139,7 +139,7 @@ func serve(s *Store) error {
 	}
 	srv := &http.Server{Handler: h, TLSConfig: conf, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 20 * time.Second,
 		WriteTimeout: h.poll + 20*time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 8 << 10}
-	go h.watch(context.Background(), 5*time.Second)
+	go h.watch(context.Background(), lookEvery)
 	fail := make(chan error, 2)
 	go func() { fail <- h.serveLocal(local) }()
 	go func() { fail <- srv.ServeTLS(l, "", "") }()
