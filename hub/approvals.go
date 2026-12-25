@@ -79,7 +79,19 @@ func (h *Hub) changes(ctx context.Context) ([]string, string, error) {
 			names = append(names, p.Change)
 		}
 	}
+	h.announce(news{tagOf(names), len(names)})
 	return names, clean(list.Device), nil
+}
+
+// lookEvery is slow because Commander keeps a receipt of every look. What the phone itself does,
+// such as connecting or deciding, is followed by a look at once.
+const lookEvery = 30 * time.Second
+
+func (h *Hub) lookNow() {
+	select {
+	case h.look <- struct{}{}:
+	default:
+	}
 }
 
 // watch looks for waiting changes, but only while a phone that may decide them is connected.
@@ -88,15 +100,13 @@ func (h *Hub) watch(ctx context.Context, every time.Duration) {
 	defer tick.Stop()
 	for {
 		if h.commander != nil && h.approverHere() {
-			names, _, err := h.changes(ctx)
-			if err != nil {
+			if _, _, err := h.changes(ctx); err != nil {
 				h.announce(news{Tag: away})
-			} else {
-				h.announce(news{tagOf(names), len(names)})
 			}
 		}
 		select {
 		case <-tick.C:
+		case <-h.look:
 		case <-ctx.Done():
 			return
 		}
@@ -213,6 +223,7 @@ func (h *Hub) approvals(w http.ResponseWriter, r *http.Request, p Phone) bool {
 		}
 		log.Printf("phone=%s change=%s decision=%s outcome=%q", p.Name, d.Change, d.Decision, outcome) // never a path
 		answer(raw, err)
+		h.lookNow()
 		return true
 	}
 	parts := strings.Split(strings.TrimPrefix(rest, "/"), "/")

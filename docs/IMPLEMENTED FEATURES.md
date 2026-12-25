@@ -48,6 +48,6 @@ These tests simulate Android. The Android emulator workflow adds the real file p
 
 Tested on simulated Android 11, 16 and 17. The emulator checks compare nothing by themselves: they keep pictures, which a person compares with the drawings. Screen readers and tablets still need a check.
 
-## Since 0.1.0-dev.8
+## Since 0.1.0-dev.9
 
 - **Approve and Deny in a popup**, with the approved look of December 24, 2026. Android draws its frame and buttons. Tested on simulated Android 11, 16 and 17, and on emulators with Android 11 and 16. Not tested yet: a real phone, a real fingerprint and a screen reader. See [Approving changes](APPROVALS.md).

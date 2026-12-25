@@ -192,6 +192,15 @@ private fun Paired(choices: RemoteChoices, open: (Place) -> Unit) {
                     OtherButton(stringResource(R.string.remote_turn_off)) { remote.stop() }
                 }
                 else -> {
+                    approvals.last?.let {
+                        Text(stringResource(when (it.outcome) {
+                            Approvals.Outcome.APPROVED -> R.string.last_approved
+                            Approvals.Outcome.TURNED_DOWN -> R.string.last_turned_down
+                            Approvals.Outcome.UNSURE -> R.string.last_unsure
+                            Approvals.Outcome.REFUSED -> R.string.last_refused
+                        }, visible(it.name), DateFormat.getTimeFormat(context).format(Date(it.atMillis))),
+                            Modifier.padding(top = 18.dp), style = MaterialTheme.typography.bodyLarge)
+                    }
                     Group(stringResource(R.string.remote_allowed))
                     Capability.values().forEachIndexed { n, capability ->
                         if (n > 0) Rule()

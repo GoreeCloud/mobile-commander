@@ -205,6 +205,8 @@ class MainActivityFlowTest {
         shown("- two")
         shown("+ 2")
         shown("1 more change waits after this one.")
+        scenario!!.recreate()
+        shown("Allow this edit?")
         assertEquals(0, approvalKeys.asked)
         press("Approve")
         eventually("Done")
@@ -213,12 +215,26 @@ class MainActivityFlowTest {
         assertTrue(Duration.between(Instant.now(), Instant.parse(until)).seconds in 60..120)
         val signed = keys.desk.statements["e7"] + "decision: apply\nuntil: $until\n"
         assertTrue(Signature.getInstance("SHA256withECDSA").run { initVerify(approvalKeys.pair!!.public); update(signed.toByteArray()); verify(unhex(signature)!!) })
+        assertEquals(Approvals.Outcome.APPROVED, context.remote.approvals.last?.outcome)
         press("Next change")
         eventually("Allow this new file?")
         press("Don’t allow")
         eventually("Turned down")
+        scenario!!.recreate()
+        shown("Turned down")
         assertEquals("discard", keys.desk.decisions.last()[1])
         assertNull(note(ApprovalPopup.CHANGE))
+        press("Back to Access")
+        lastDecision("You turned down plan.txt at ")
+        // Opening the page again is not a redraw, so it asks the hub.
+        keys.desk.add("e9", null, "new\n")
+        keys.questions += HubConnection.Changes("a2", 1)
+        eventually("A change waits")
+        press("Look at it")
+        eventually("Allow this new file?")
+        press("Decide later")
+        context.remote.unpair()
+        assertNull(context.remote.approvals.last)
         service.destroy()
     }
 
@@ -319,6 +335,7 @@ class MainActivityFlowTest {
         assertTrue(intent(second, "Approve").isActivityIntent)
         service.withIntent(intent(second, "Deny").savedIntent).startCommand(0, 2)
         popup("Claude wants to make a new file")
+        assertEquals(Approvals.Outcome.TURNED_DOWN, context.remote.approvals.last?.outcome)
         assertEquals(before + 1, approvalKeys.asked)
         assertEquals(listOf("e7", "e8"), keys.desk.decisions.map { it[0] })
         for (sent in keys.desk.decisions) {
@@ -447,6 +464,7 @@ class MainActivityFlowTest {
         keys.desk.failure = IOException("lost")
         sheet(note, "Approve")
         popup("Not sure it arrived", ApprovalPopup.RESULT)
+        assertEquals(Approvals.Outcome.UNSURE, context.remote.approvals.last?.outcome)
         popup("Something waits for your answer")
         keys.desk.failure = null
         approvalKeys.denyBroken = true
@@ -498,12 +516,18 @@ class MainActivityFlowTest {
         keys.desk.failure = IOException("lost")
         press("Yes, I am sure")
         eventually("Not sure it arrived")
+        scenario!!.recreate()
+        shown("Not sure it arrived")
+        assertEquals(Approvals.Outcome.UNSURE, context.remote.approvals.last?.outcome)
         keys.desk.failure = ApprovalHub.Away()
         press("Try again")
         eventually("Can’t get the change")
         keys.desk.failure = ApprovalHub.Refused("The file changed meanwhile.")
         press("Try again")
         eventually("The file changed meanwhile.")
+        // Looking again is not a decision, so what was said about the last one stays.
+        press("Back to Access")
+        lastDecision("Your answer about plan.txt at ")
         service.destroy()
     }
 
@@ -523,6 +547,10 @@ class MainActivityFlowTest {
 
     private fun enterCode(text: String) {
         compose.onNodeWithContentDescription("Enter the pairing code here").performScrollTo().performTextInput(text)
+    }
+
+    private fun lastDecision(start: String) {
+        compose.onNodeWithText(start, substring = true).performScrollTo().assertIsDisplayed()
     }
 
     /** The work happens on another thread, so look again for a few seconds. */

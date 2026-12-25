@@ -208,6 +208,11 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
             } catch (_: Exception) { // whatever went wrong, nobody can say from here whether it arrived
                 app.getString(R.string.change_unsure) to app.getString(R.string.popup_unsure, visible(ready.request.name)) }
             main.post {
+                approvals.remember(when {
+                    refused == null -> if (reply.decision == Decision.APPLY) Approvals.Outcome.APPROVED else Approvals.Outcome.TURNED_DOWN
+                    refused.first == app.getString(R.string.change_refused) -> Approvals.Outcome.REFUSED
+                    else -> Approvals.Outcome.UNSURE
+                }, ready.request.name)
                 sending = false
                 if (refused == null) {
                     done(ready, reply.decision)

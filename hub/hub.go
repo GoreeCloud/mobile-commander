@@ -66,12 +66,13 @@ type Hub struct {
 	offers          map[string]string // approval keys that wait for the owner, by phone name
 	news            news
 	changed         chan struct{} // closed when news changes
+	look            chan struct{} // asks watch to look now instead of at its next turn
 }
 
 func newHub(s *Store) *Hub {
 	return &Hub{store: s, poll: 40 * time.Second, hand: 4 * time.Second, ans: 15 * time.Second,
 		links: map[string]*link{}, asked: map[string]*question{}, strangers: map[string]time.Time{},
-		offers: map[string]string{}, news: news{Tag: "none"}, changed: make(chan struct{})}
+		offers: map[string]string{}, news: news{Tag: "none"}, changed: make(chan struct{}), look: make(chan struct{}, 1)}
 }
 
 func (h *Hub) tls() (*tls.Config, error) {
@@ -151,6 +152,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method + " " + r.URL.Path {
 	case "GET /v1/hello": // answers at once, so the phone can show that it is connected
+		if p.ApprovalKey != "" {
+			h.lookNow()
+		}
 		w.WriteHeader(http.StatusNoContent)
 	case "GET /v1/next":
 		newer := h.turn(l)

@@ -112,6 +112,13 @@ Rollback: revert the pull request. No stored data changed.
 
 ## 0.1.0-dev.9, December 24, 2026
 
+- **Turned down** has its own picture and color. It looked like the page for remote access being off, so on a real phone the owner did not notice it.
+- A result, or a request that is being read, stays on the screen when the phone is turned or changes to dark mode. Before, the result was replaced by **Nothing waits**.
+- The Access page says what became of the last decision, and when.
+- The hub asks Commander every 30 seconds what waits, not every 5, because Commander keeps a receipt each time. It still asks at once when an approver's phone connects or decides. A notification can come up to 30 seconds later than before.
+
+## 0.1.0-dev.10, December 24, 2026
+
 - **Approve or deny from a popup.** It shows who asks, the file and the exact lines. Approving takes the fingerprint or the screen lock. Denying takes it once, and then one tap.
 - What needs care, such as a removal, shows **Look first** in place of **Approve**.
 - A locked phone still shows only that something waits.

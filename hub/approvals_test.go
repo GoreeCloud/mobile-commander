@@ -251,6 +251,41 @@ func TestPhoneIsWokenWhenAChangeWaits(t *testing.T) {
 	r.want("GET", "/v1/next?waiting=none", "", 204, "")
 }
 
+// Commander keeps a receipt of every look, so the hub looks rarely but still knows at once what the phone did.
+func TestThePhonesOwnStepsAreFollowedAtOnce(t *testing.T) {
+	r := newRig(t, true)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go r.h.watch(ctx, time.Hour)
+	time.Sleep(100 * time.Millisecond)
+	told := func(known string) (n news) {
+		t.Helper()
+		code, s := r.do("GET", "/v1/next?waiting="+known, "")
+		if code != 200 || json.Unmarshal([]byte(s), &n) != nil {
+			t.Fatal("the phone was not told", code, s)
+		}
+		return
+	}
+	r.put("waiting", "e12")
+	r.want("GET", "/v1/hello", "", 204, "")
+	first := told("none")
+	r.put("waiting", "e12 e13")
+	r.want("GET", "/v1/changes", "", 200, "e13")
+	second := told(first.Tag)
+	r.put("waiting", "")
+	r.want("POST", "/v1/decision", decision, 200, "")
+	if last := told(second.Tag); first.Count != 1 || second.Count != 2 || last.Count != 0 {
+		t.Fatal(first, second, last)
+	}
+	// Two phones on the same page would cost two looks, but doing nothing costs none.
+	r.h.poll = 300 * time.Millisecond
+	before := r.calls()
+	r.want("GET", "/v1/next?waiting=none", "", 204, "")
+	if r.calls() != before {
+		t.Fatal("looked without a reason")
+	}
+}
+
 func TestQuestionsStillReachAnApprover(t *testing.T) {
 	r := newRig(t, true)
 	out := askLater(r.h, "one", "battery")

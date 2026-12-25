@@ -132,23 +132,30 @@ def told(ui, title, picture=None):
     raise AssertionError("no notification: " + title)
 
 
+def button(items, ui, label):
+    """Some Android versions write the buttons of a notification in capitals."""
+    return ui.match(items, label) or ui.match(items, label.upper())
+
+
 def shade(ui, title):
     """Open Android's list of notifications with this one pulled open, as a person does."""
     ui.adb("shell", "cmd", "statusbar", "expand-notifications")
     time.sleep(2)
-    for _ in range(3):
+    for _ in range(4):
         items = ui.nodes()
-        if ui.match(items, "Deny"):
-            return items
         at = ui.match(items, title)
-        if at:
-            ui.adb("shell", "input", "swipe", str(at[1]), str(at[2]), str(at[1]), str(at[2] + 500), "400")
-        time.sleep(1)
-    raise AssertionError("the popup has no buttons")
+        arrows = [ui.area(n) for n in items if n.get("content-desc") == "Expand" and ui.area(n)]
+        mine = min(arrows, key=lambda hit: abs(hit[2] - at[2]), default=None) if at else None
+        if at and button(items, ui, "Deny") and not (mine and abs(mine[2] - at[2]) < ui.HEIGHT * 0.05):
+            return items
+        if mine:
+            ui.adb("shell", "input", "tap", str(mine[1]), str(mine[2]))
+        time.sleep(1.5)
+    raise AssertionError("the popup could not be pulled open")
 
 
-def press(ui, items, button):
-    _, x, y = ui.match(items, button)
+def press(ui, items, label):
+    _, x, y = button(items, ui, label)
     ui.adb("shell", "input", "tap", str(x), str(y))
 
 
@@ -170,9 +177,10 @@ def popup(ui, hub, decided):
     told(ui, edit, "light-popup")
     items = shade(ui, edit)
     ui.snap("light-popup-open")
-    ui.require(all(ui.match(items, text) for text in ("- - Photos: every Sunday", "+ - Photos: every night", "+ - Documents: every night", "Approve")),
+    ui.require(all(button(items, ui, text) for text in ("- - Photos: every Sunday", "+ - Photos: every night", "+ - Documents: every night", "Approve")),
                "the popup shows the exact lines with Deny and Approve")
     ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
+    shade(ui, edit)
     ui.snap("dark-popup-open")
     ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(2)
     ui.adb("shell", "settings", "put", "system", "font_scale", "2.0"); time.sleep(3)
@@ -225,7 +233,7 @@ def popup(ui, hub, decided):
     remove = "Claude wants to remove a file"
     told(ui, remove, "light-popup-careful")
     items = shade(ui, remove)
-    ui.require(ui.match(items, "Look first") and not ui.match(items, "Approve"), "a removal cannot be approved from the popup")
+    ui.require(button(items, ui, "Look first") and not button(items, ui, "Approve"), "a removal cannot be approved from the popup")
     ui.snap("light-popup-careful-open")
     press(ui, items, "Look first")
     ui.wait("Allow this removal?")
@@ -281,9 +289,19 @@ def approvals(ui, hub):
     ui.wait("Done")
     ui.require(decided("e7", "apply"), "a change approved with the screen lock is accepted")
     ui.capture("light-change-done")
+    ui.tap("Back to Access")
+    ui.wait("You approved backup-times.md at ", prefix=True)
+    ui.passed("the Access page says what was approved")
     popup(ui, hub, decided)
+    ui.capture("light-change-refused")
+    ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
+    ui.require(ui.match(ui.nodes(), "Turned down"), "the result stays when Android redraws the page")
+    ui.capture("dark-change-refused")
+    ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(3)
     stand_in_commander.propose(hub.changes, "e13", "Notes/new.md", None, b"hello\n")
     ui.tap("Back to Access")
+    ui.wait("You turned down old.md at ", prefix=True)
+    ui.capture("light-last-decision")
     ui.wait("A change waits", seconds=60)
     ui.capture("light-change-waits")
     ui.tap("Approve changes")
@@ -298,7 +316,7 @@ def approvals(ui, hub):
     (hub.changes / "e13.json").unlink()
     hub.run("no-approver", "phone")
     ui.tap("Back to Access")
-    ui.wait("Connected")
+    ui.wait("Connected", seconds=60)
 
 
 def service_running(ui):
