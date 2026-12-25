@@ -85,11 +85,11 @@
     <string name="change_later">Decide later</string>
     <string name="approvals_quick">Deny with one tap</string>
     <string name="approvals_quick_detail">Turning a change down then needs no fingerprint. Approving always does.</string>
-    <string name="popup_waits">Something waits for your answer</string>
+    <string name="popup_waits">Something waits for you</string>
     <string name="popup_unlock">Unlock your phone to see what it is.</string>
     <string name="popup_edit">%1$s wants to edit a file</string>
-    <string name="popup_create">%1$s wants to make a new file</string>
-    <string name="popup_folder">%1$s wants to make a new folder</string>
+    <string name="popup_create">%1$s wants to add a file</string>
+    <string name="popup_folder">%1$s wants to add a folder</string>
     <string name="popup_move">%1$s wants to move a file</string>
     <string name="popup_move_folder">%1$s wants to move a folder</string>
     <string name="popup_remove">%1$s wants to remove a file</string>

@@ -294,7 +294,7 @@ class MainActivityFlowTest {
         assertEquals(listOf("Deny", "Approve"), buttons(note))
         assertTrue(words(note).toString(), words(note).containsAll(listOf("- two", "+ 2", "This phone checked that these are the exact lines.")))
         assertEquals(Notification.VISIBILITY_PRIVATE, note.visibility)
-        assertEquals("Something waits for your answer", title(note.publicVersion))
+        assertEquals("Something waits for you", title(note.publicVersion))
         assertNotEquals(0, note.flags and Notification.FLAG_LOCAL_ONLY)
         approvalKeys.open = true
         val sheet = sheet(note, "Approve")
@@ -334,7 +334,7 @@ class MainActivityFlowTest {
         assertTrue(intent(second, "Deny").isServiceIntent)
         assertTrue(intent(second, "Approve").isActivityIntent)
         service.withIntent(intent(second, "Deny").savedIntent).startCommand(0, 2)
-        popup("Claude wants to make a new file")
+        popup("Claude wants to add a file")
         assertEquals(Approvals.Outcome.TURNED_DOWN, context.remote.approvals.last?.outcome)
         assertEquals(before + 1, approvalKeys.asked)
         assertEquals(listOf("e7", "e8"), keys.desk.decisions.map { it[0] })
@@ -383,7 +383,7 @@ class MainActivityFlowTest {
         guard.setKeyguardLocked(true)
         keys.desk.add("e7", "one\n", "two\n")
         waits(1)
-        val locked = popup("Something waits for your answer")
+        val locked = popup("Something waits for you")
         assertTrue(buttons(locked).isEmpty())
         assertEquals("Unlock your phone to see what it is.", locked.extras.getString(Notification.EXTRA_TEXT))
         assertFalse("plan" in locked.extras.toString() + locked.publicVersion?.extras)
@@ -392,7 +392,7 @@ class MainActivityFlowTest {
         val open = popup("Claude wants to edit a file")
         guard.setKeyguardLocked(true)
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-        popup("Something waits for your answer")
+        popup("Something waits for you")
         // A tap on the earlier popup counts for nothing while the phone is locked.
         assertTrue(sheet(open, "Approve").get().isFinishing)
         assertTrue(keys.desk.decisions.isEmpty())
@@ -410,7 +410,7 @@ class MainActivityFlowTest {
         popup("Nothing changed", ApprovalPopup.RESULT)
         keys.desk.add("e8", null, "new\n")
         waits(1)
-        val next = popup("Claude wants to make a new file")
+        val next = popup("Claude wants to add a file")
         val asked = approvalKeys.asked
         assertTrue(sheet(old, "Approve").get().isFinishing)
         assertNotEquals(intent(old, "Approve").savedIntent.getStringExtra(ApprovalPopup.TOKEN), intent(next, "Approve").savedIntent.getStringExtra(ApprovalPopup.TOKEN))
@@ -442,15 +442,15 @@ class MainActivityFlowTest {
         keys.desk.add("e1", "one\n", null)
         check("Claude wants to remove a file", "Look at it before you allow a removal.")
         keys.desk.add("e2", null, "run\n") { it.replace("program: no", "program: yes") }
-        check("Claude wants to make a new file", "It can be run as a program, so look at it first.")
+        check("Claude wants to add a file", "It can be run as a program, so look at it first.")
         keys.desk.add("e3", "one\n", "a\u0000b\n")
         check("Claude wants to edit a file", "It is not text, so look at it first.")
         keys.desk.add("e4", null, long)
-        check("Claude wants to make a new file", "It is too long to show here, so look at it first.")
+        check("Claude wants to add a file", "It is too long to show here, so look at it first.")
         // Five short lines fit, but not in large text, where Android would cut off the buttons.
         keys.desk.add("e6", null, (1..5).joinToString("") { "line $it\n" })
         waits(1)
-        assertEquals(listOf("Deny", "Approve"), buttons(popup("Claude wants to make a new file")))
+        assertEquals(listOf("Deny", "Approve"), buttons(popup("Claude wants to add a file")))
         RuntimeEnvironment.setFontScale(2f)
         context.sendBroadcast(Intent(Intent.ACTION_CONFIGURATION_CHANGED))
         ShadowLooper.idleMainLooper()
@@ -463,7 +463,7 @@ class MainActivityFlowTest {
         keys.desk.add("e5", "one\n", "two\n")
         keys.desk.parts["e5 after"] = "evil\n".toByteArray()
         waits(1)
-        assertTrue(buttons(popup("Something waits for your answer")).isEmpty())
+        assertTrue(buttons(popup("Something waits for you")).isEmpty())
         service.destroy()
     }
 
@@ -477,7 +477,7 @@ class MainActivityFlowTest {
         sheet(note, "Approve")
         popup("Not sure it arrived", ApprovalPopup.RESULT)
         assertEquals(Approvals.Outcome.UNSURE, context.remote.approvals.last?.outcome)
-        popup("Something waits for your answer")
+        popup("Something waits for you")
         keys.desk.failure = null
         approvalKeys.denyBroken = true
         waits(1)

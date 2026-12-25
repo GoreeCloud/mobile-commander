@@ -179,7 +179,7 @@ def until(true, seconds=20):
 
 def popup(ui, hub, decided):
     """Approve and Deny without opening the app, on real Android."""
-    new, edit = "Claude wants to make a new file", "Claude wants to edit a file"
+    new, edit = "Claude wants to add a file", "Claude wants to edit a file"
     ui.key("KEYCODE_HOME")
     stand_in_commander.propose(hub.changes, "e8", "Notes/backup-times.md", b"# Backup times\n- Photos: every Sunday\nKept for 90 days\n",
                                b"# Backup times\n- Photos: every night\n- Documents: every night\nKept for 90 days\n")
@@ -227,7 +227,7 @@ def popup(ui, hub, decided):
     ui.key("KEYCODE_SLEEP")
     time.sleep(10)
     stand_in_commander.propose(hub.changes, "e11", "Notes/hidden-name.md", None, b"hidden words\n")
-    told(ui, "Something waits for your answer")
+    told(ui, "Something waits for you")
     ui.require("hidden-name" not in notifications(ui), "a locked phone shows only that something waits")
     ui.key("KEYCODE_WAKEUP")
     ui.snap("light-popup-locked")
