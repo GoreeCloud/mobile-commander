@@ -1,5 +1,6 @@
 package com.goreecloud.mobilecommander
 
+import android.app.Activity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -121,7 +122,7 @@ internal fun StatusIcons(over: Color) {
     val darkIcons = over.luminance() > 0.3f
     SideEffect {
         band?.value = over
-        val window = (view.context as? MainActivity)?.window ?: return@SideEffect
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkIcons
     }
 }
@@ -232,7 +233,7 @@ internal fun Page(content: @Composable ColumnScope.() -> Unit) {
         if (more) {
             val scope = rememberCoroutineScope()
             FilledTonalIconButton({ scope.launch { scroll.scrollTo(scroll.value + scroll.viewportSize * 2 / 3) } },
-                Modifier.align(Alignment.BottomEnd).windowInsetsPadding(sides).navigationBarsPadding().padding(end = 12.dp, bottom = 82.dp).size(48.dp)) {
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 82.dp).size(48.dp)) {
                 Icon(Icons.more, stringResource(R.string.show_more))
             }
         }

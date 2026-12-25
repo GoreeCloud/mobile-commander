@@ -43,6 +43,16 @@ internal fun ApprovalSetupScreen(back: () -> Unit) {
                 CheckCode(approvals.code().orEmpty())
                 Note(stringResource(if (approvals.setup == Approvals.Setup.CONFIRMED) R.string.approvals_confirmed
                     else R.string.approvals_offered), Modifier.padding(top = 12.dp, bottom = 20.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                if (approvals.setup == Approvals.Setup.CONFIRMED) {
+                    val activity = LocalActivity.current
+                    val title = stringResource(R.string.approvals_quick)
+                    val once = stringResource(R.string.popup_deny_once)
+                    Rule()
+                    SwitchRow(Icons.approve, title, approvals.vouched != null) { on ->
+                        if (!on) approvals.endDeny() else activity?.let { approvals.beginDeny(it, title, once) {} }
+                    }
+                    Note(stringResource(R.string.approvals_quick_detail), Modifier.padding(bottom = 20.dp))
+                }
                 OtherButton(stringResource(R.string.approvals_end)) { approvals.end() }
             }
         }
@@ -94,7 +104,7 @@ private fun Message(colors: StateColors, art: Art, title: String, detail: String
     Body { OtherButton(stringResource(R.string.change_close), Modifier.padding(top = 20.dp), back) }
 }
 
-private fun question(action: Action) = when (action) {
+internal fun question(action: Action) = when (action) {
     Action.EDIT -> R.string.change_ask_edit
     Action.CREATE -> R.string.change_ask_create
     Action.CREATE_FOLDER -> R.string.change_ask_folder
@@ -160,7 +170,7 @@ private fun Warning(text: String) = Text(text, Modifier.padding(top = 14.dp), st
 
 /** Long lines wrap, so nothing can hide beyond the edge of the screen. Signs say the same as the colors. */
 @Composable
-private fun Lines(difference: Difference) {
+internal fun Lines(difference: Difference) {
     val dark = isSystemInDarkTheme()
     val type = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
     val noBreak = stringResource(R.string.change_no_line_break)
@@ -171,10 +181,7 @@ private fun Lines(difference: Difference) {
                 Difference.Kind.REMOVED -> if (dark) Triple("- ", Color(0xFF3B1D17), Color(0xFFFFB4A3)) else Triple("- ", Color(0xFFF9E1DB), Color(0xFFA3331C))
                 else -> Triple("  ", Color.Transparent, MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val said = when (line.kind) {
-                Difference.Kind.SKIPPED -> pluralStringResource(R.plurals.change_same_lines, line.text.toInt(), line.text.toInt())
-                else -> sign + visible(line.text)
-            }
+            val said = ApprovalPopup.said(LocalContext.current, line, sign)
             Column(Modifier.fillMaxWidth().background(ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = 24.dp, vertical = 3.dp)) {
                 Text(said, style = if (line.kind == Difference.Kind.SKIPPED) MaterialTheme.typography.bodySmall else type, color = color)

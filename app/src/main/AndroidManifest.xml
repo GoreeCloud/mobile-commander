@@ -14,6 +14,9 @@
         <service android:name=".RemoteAccessService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Lets the owner's own private hub read chosen device details while the owner has remote access turned on." />
         </service>
+        <!-- Opened only by the buttons of this app's own popup. Turning the phone must not restart Android's prompt. -->
+        <activity android:name=".DecideActivity" android:exported="false" android:theme="@style/CommanderSheet" android:excludeFromRecents="true"
+            android:taskAffinity="" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

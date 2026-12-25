@@ -14,7 +14,7 @@ REQUIRED = {
     "com.goreecloud.mobilecommander.LocalCapacityTest": 4,
     "com.goreecloud.mobilecommander.LocalConsentSessionTest": 14,
     "com.goreecloud.mobilecommander.LocalFileAccessTest": 7,
-    "com.goreecloud.mobilecommander.MainActivityFlowTest": 135,
+    "com.goreecloud.mobilecommander.MainActivityFlowTest": 156,
     "com.goreecloud.mobilecommander.ProblemReportTest": 5,
     "com.goreecloud.mobilecommander.RemoteAgentTest": 16,
     "com.goreecloud.mobilecommander.ChangeRequestTest": 9,

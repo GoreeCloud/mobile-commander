@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.21
+**Internal revision:** rev.22
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-24T19:00:00+00:00
+**Last edited:** 2026-12-25T02:09:31+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -109,3 +109,11 @@ Rollback: revert the pull request. No stored data changed.
 - A button shows when a page has more below, because the floating bar could cover it.
 - Storage now says how much is used, like its bar.
 - New permissions, both granted without asking: `USE_BIOMETRIC` for the fingerprint and `HIDE_OVERLAY_WINDOWS` against drawing over a request.
+
+## 0.1.0-dev.9, December 24, 2026
+
+- **Approve or deny from a popup.** It shows who asks, the file and the exact lines. Approving takes the fingerprint or the screen lock. Denying takes it once, and then one tap.
+- What needs care, such as a removal, shows **Look first** in place of **Approve**.
+- A locked phone still shows only that something waits.
+- The hub passes on decisions of a second key that can only turn changes down. This needs GoreeCloud Commander 0.7.0. With older versions, Deny asks for the fingerprint each time.
+- Fixed: the button for "more below" could cover the arrow of a row. It now sits in the middle.

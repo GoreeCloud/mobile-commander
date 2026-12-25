@@ -1,8 +1,8 @@
 # Implemented features
 
-**Internal revision:** rev.18
+**Internal revision:** rev.19
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-24T19:00:00+00:00
+**Last edited:** 2026-12-25T02:09:31+00:00
 **Status:** Development candidate; no release
 
 Development candidate: pure local diagnostic policy for three enumerated read-only capabilities; immutable grant scope, explicit device/principal binding, half-open expiry interval, revocation and local stop. Local deterministic JVM tests cover positive and denial cases. The pure core itself performs no diagnostic collection, network, authentication, grant storage, replay defense or live integration. No release or physical-device evidence. Maintain exact revision, platform, test and deployment evidence when available. Stable Release Readiness: not assessable.
@@ -47,3 +47,7 @@ These tests simulate Android. The Android emulator workflow adds the real file p
 - **Blocked by Android:** the app notices that Android blocks its network and names the setting. This adds `ACCESS_NETWORK_STATE`, granted without asking.
 
 Tested on simulated Android 11, 16 and 17. The emulator checks compare nothing by themselves: they keep pictures, which a person compares with the drawings. Screen readers and tablets still need a check.
+
+## Since 0.1.0-dev.8
+
+- **Approve and Deny in a popup**, with the approved look of December 24, 2026. Android draws its frame and buttons. Tested on simulated Android 11, 16 and 17, and on emulators with Android 11 and 16. Not tested yet: a real phone, a real fingerprint and a screen reader. See [Approving changes](APPROVALS.md).

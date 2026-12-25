@@ -35,6 +35,10 @@ internal class RemoteChoices(context: Context) {
     var approvals: Approvals.Setup
         get() = Approvals.Setup.entries.find { it.name == preferences.all["approvals"] } ?: Approvals.Setup.OFF
         set(value) = preferences.edit { putString("approvals", value.name) }
+    /** The approval key's signature for the key that can only turn changes down. Not a secret. */
+    var denyVouched: String?
+        get() = preferences.all["deny_vouched"] as? String
+        set(value) = preferences.edit { if (value == null) remove("deny_vouched") else putString("deny_vouched", value) }
     /** With neither, a connection would have no purpose. */
     val useful get() = allowed.isNotEmpty() || approvals != Approvals.Setup.OFF
 
@@ -106,6 +110,7 @@ internal class RemoteAccess(private val app: Context) {
             pending = null
             runtime?.finish()
             approvals.told(0)
+            approvals.popup.clear()
             if (!starting) app.stopService(Intent(app, RemoteAccessService::class.java))
         }
     }

@@ -1,0 +1,2 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/popup_line" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:fontFamily="monospace" android:paddingHorizontal="6dp" android:paddingVertical="1dp" android:textColor="@color/popup_same_text" android:textSize="13sp" />

@@ -103,11 +103,28 @@ class MainActivityFlowTest {
         }
         override fun publicKey() = pair?.public?.encoded
         override fun delete() { pair = null }
-        override fun sign(activity: Activity, title: String, text: () -> String, done: (ApprovalKeys.Result) -> Unit) {
+        var deny: java.security.KeyPair? = null
+        /** While true, Android's prompt stays open until [answer] is called. */
+        var open = false
+        var answer: () -> Unit = {}
+        var title = ""
+        var detail: String? = null
+        val signed = mutableListOf<String>()
+        override fun sign(activity: Activity, title: String, detail: String?, text: () -> String, done: (ApprovalKeys.Result) -> Unit) {
             asked++
-            done(result ?: text().let { words -> ApprovalKeys.Result.Signed(words,
-                Signature.getInstance("SHA256withECDSA").run { initSign(pair!!.private); update(words.toByteArray()); sign() }) })
+            this.title = title
+            this.detail = detail
+            answer = { done(result ?: text().let { signed += it; ApprovalKeys.Result.Signed(it, by(pair!!, it)) }) }
+            if (!open) answer()
         }
+        override fun createDeny(): ByteArray =
+            KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair().also { deny = it }.public.encoded
+        override fun denyKey() = deny?.public?.encoded
+        override fun deleteDeny() { deny = null }
+        var denyBroken = false
+        override fun signDeny(text: String) = deny?.takeIf { !denyBroken }?.let { by(it, text) }
+        private fun by(pair: java.security.KeyPair, text: String) =
+            Signature.getInstance("SHA256withECDSA").run { initSign(pair.private); update(text.toByteArray()); sign() }
     }
 
     private class FakeDesk : ApprovalHub {
@@ -116,18 +133,19 @@ class MainActivityFlowTest {
         val parts = mutableMapOf<String, ByteArray>()
         val decisions = mutableListOf<List<String>>()
         @Volatile var failure: IOException? = null
+        var denyKeys = true
         fun add(change: String, before: String?, after: String?, statement: (String) -> String = { it }) {
             before?.let { parts["$change before"] = it.toByteArray() }
             after?.let { parts["$change after"] = it.toByteArray() }
             statements[change] = statement(ChangeRequestTest.statement(change, before?.toByteArray(), after?.toByteArray()))
             waiting.add(0, change)
         }
-        override fun changes(): ApprovalHub.Waiting { failure?.let { throw it }; return ApprovalHub.Waiting("Home Server", waiting.toList()) }
-        override fun statement(change: String) = statements.getValue(change)
+        override fun changes(): ApprovalHub.Waiting { failure?.let { throw it }; return ApprovalHub.Waiting("Home Server", waiting.toList(), denyKeys) }
+        override fun statement(change: String) = ApprovalHub.Statement(statements.getValue(change), denyKeys)
         override fun contents(change: String, part: String, most: Int) = parts["$change $part"]
-        override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String) {
+        override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?) {
             failure?.let { throw it }
-            decisions += listOf(change, decision.word, until, signature)
+            decisions += listOfNotNull(change, decision.word, until, signature, deny?.key, deny?.vouched)
             waiting.remove(change)
         }
     }
@@ -179,8 +197,7 @@ class MainActivityFlowTest {
         keys.desk.add("e8", null, "new\n")
         keys.questions += HubConnection.Changes("a1", 2)
         eventually("2 changes wait")
-        val notice = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.map { it.extras.getString(Notification.EXTRA_TITLE) }
-        assertTrue(notice.toString(), "2 changes wait" in notice)
+        popup("Claude wants to edit a file")
         press("Look at it")
         eventually("Allow this edit?")
         shown("plan.txt")
@@ -201,6 +218,242 @@ class MainActivityFlowTest {
         press("Don’t allow")
         eventually("Turned down")
         assertEquals("discard", keys.desk.decisions.last()[1])
+        assertNull(note(ApprovalPopup.CHANGE))
+        service.destroy()
+    }
+
+    // ---- The popup ----
+
+    private fun note(id: Int): Notification? = shadowOf(context.getSystemService(NotificationManager::class.java)).getNotification(id)
+    private fun title(note: Notification?) = note?.extras?.getString(Notification.EXTRA_TITLE)
+
+    /** Waits for the popup, and returns it. */
+    private fun popup(title: String, id: Int = ApprovalPopup.CHANGE): Notification {
+        val end = System.nanoTime() + 5_000_000_000
+        while (title(note(id)) != title && System.nanoTime() < end) { Thread.sleep(20); ShadowLooper.idleMainLooper() }
+        assertEquals(title, title(note(id)))
+        return note(id)!!
+    }
+
+    private fun buttons(note: Notification) = note.actions.orEmpty().map { it.title.toString() }
+
+    /** Every word in the opened popup, drawn the way Android would. */
+    private fun words(note: Notification): List<String> {
+        val found = mutableListOf<String>()
+        fun walk(view: android.view.View) {
+            if (view is android.widget.TextView) found += view.text.toString()
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
+        }
+        walk(note.bigContentView.apply(context, android.widget.FrameLayout(context)))
+        return found
+    }
+
+    private fun intent(note: Notification, button: String) = shadowOf(note.actions.single { it.title == button }.actionIntent)
+
+    /** Taps a button that opens the sheet over the app in use. */
+    private fun sheet(note: Notification, button: String): org.robolectric.android.controller.ActivityController<DecideActivity> {
+        val pending = intent(note, button)
+        assertTrue(pending.isActivityIntent)
+        assertEquals(DecideActivity::class.java.name, pending.savedIntent.component?.className)
+        return Robolectric.buildActivity(DecideActivity::class.java, pending.savedIntent).setup().also {
+            ShadowLooper.idleMainLooper()
+            // Android gives the window in front the focus, and the prompt waits for that.
+            if (!it.get().isFinishing) it.windowFocusChanged(true)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    private fun waits(count: Int) { keys.questions += HubConnection.Changes("a1", count) }
+
+    private fun checked(by: java.security.KeyPair, text: String, signature: String) =
+        Signature.getInstance("SHA256withECDSA").run { initVerify(by.public); update(text.toByteArray()); verify(unhex(signature)!!) }
+
+    @Test fun thePopupShowsTheExactLinesAndApprovingTakesTheFingerprint() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        keys.desk.add("e7", "one\ntwo\n", "one\n2\n")
+        waits(1)
+        val note = popup("Claude wants to edit a file")
+        assertEquals("plan.txt on Home Server", note.extras.getString(Notification.EXTRA_TEXT))
+        assertEquals(listOf("Deny", "Approve"), buttons(note))
+        assertTrue(words(note).toString(), words(note).containsAll(listOf("- two", "+ 2", "This phone checked that these are the exact lines.")))
+        assertEquals(Notification.VISIBILITY_PRIVATE, note.visibility)
+        assertEquals("Something waits for your answer", title(note.publicVersion))
+        assertNotEquals(0, note.flags and Notification.FLAG_LOCAL_ONLY)
+        approvalKeys.open = true
+        val sheet = sheet(note, "Approve")
+        shown("Allow this edit?")
+        shown("+ 2")
+        assertEquals("Approve this edit" to "plan.txt", approvalKeys.title to approvalKeys.detail)
+        assertTrue(keys.desk.decisions.isEmpty())
+        approvalKeys.answer()
+        assertTrue(sheet.get().isFinishing)
+        assertEquals("plan.txt is changed. An undo copy is kept on Home Server.", popup("Done", ApprovalPopup.RESULT).extras.getString(Notification.EXTRA_TEXT))
+        val (change, decision, until, signature) = keys.desk.decisions.single()
+        assertEquals("e7" to "apply", change to decision)
+        assertEquals(4, keys.desk.decisions.single().size)
+        assertTrue(checked(approvalKeys.pair!!, keys.desk.statements["e7"] + "decision: apply\nuntil: $until\n", signature))
+        assertNull(note(ApprovalPopup.CHANGE))
+        service.destroy()
+    }
+
+    @Test fun denyTakesTheFingerprintOnceAndThenOneTap() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        keys.desk.add("e7", "one\n", "two\n")
+        keys.desk.add("e8", "one\n", "2\n")
+        keys.desk.add("e9", null, "new\n")
+        waits(3)
+        val first = popup("Claude wants to edit a file")
+        assertEquals("1 of 3", first.extras.getString(Notification.EXTRA_SUB_TEXT))
+        val before = approvalKeys.asked
+        sheet(first, "Deny")
+        popup("Nothing changed", ApprovalPopup.RESULT)
+        assertEquals(before + 1, approvalKeys.asked)
+        val key = hex(approvalKeys.denyKey()!!)
+        // The fingerprint signed the key and nothing about the change.
+        assertEquals("GoreeCloud Commander deny key 1\nkey: $key\n", approvalKeys.signed.last())
+        val second = popup("Claude wants to edit a file")
+        assertEquals("1 of 2", second.extras.getString(Notification.EXTRA_SUB_TEXT))
+        assertTrue(intent(second, "Deny").isServiceIntent)
+        assertTrue(intent(second, "Approve").isActivityIntent)
+        service.withIntent(intent(second, "Deny").savedIntent).startCommand(0, 2)
+        popup("Claude wants to make a new file")
+        assertEquals(before + 1, approvalKeys.asked)
+        assertEquals(listOf("e7", "e8"), keys.desk.decisions.map { it[0] })
+        for (sent in keys.desk.decisions) {
+            assertEquals(listOf("discard", key), listOf(sent[1], sent[4]))
+            assertTrue(checked(approvalKeys.deny!!, keys.desk.statements[sent[0]] + "decision: discard\nuntil: ${sent[2]}\n", sent[3]))
+            assertTrue(checked(approvalKeys.pair!!, DenyKey.vouch(key), sent[5]))
+        }
+        press("Approve changes")
+        press("Deny with one tap")
+        assertNull(approvalKeys.deny)
+        assertNull(RemoteChoices(context).denyVouched)
+        service.destroy()
+    }
+
+    @Test fun withoutTheFingerprintThePopupDecidesNothing() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        keys.desk.add("e7", "one\n", "two\n")
+        waits(1)
+        val note = popup("Claude wants to edit a file")
+        approvalKeys.result = ApprovalKeys.Result.Cancelled
+        for (button in listOf("Approve", "Deny")) assertTrue(sheet(note, button).get().isFinishing)
+        ShadowLooper.idleMainLooper()
+        assertTrue(keys.desk.decisions.isEmpty())
+        assertNull(approvalKeys.deny)
+        assertNull(RemoteChoices(context).denyVouched)
+        assertEquals("Claude wants to edit a file", title(note(ApprovalPopup.CHANGE)))
+        // An older Commander does not know the second key, so its Deny always takes the fingerprint.
+        approvalKeys.result = null
+        keys.desk.denyKeys = false
+        waits(1)
+        val end = System.nanoTime() + 1_000_000_000
+        while (System.nanoTime() < end) { Thread.sleep(20); ShadowLooper.idleMainLooper() }
+        sheet(popup("Claude wants to edit a file"), "Deny")
+        popup("Nothing changed", ApprovalPopup.RESULT)
+        assertEquals(4, keys.desk.decisions.single().size)
+        assertNull(approvalKeys.deny)
+        service.destroy()
+    }
+
+    @Test fun aLockedPhoneShowsOnlyThatSomethingWaits() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        val guard = shadowOf(context.getSystemService(android.app.KeyguardManager::class.java))
+        guard.setKeyguardLocked(true)
+        keys.desk.add("e7", "one\n", "two\n")
+        waits(1)
+        val locked = popup("Something waits for your answer")
+        assertTrue(buttons(locked).isEmpty())
+        assertEquals("Unlock your phone to see what it is.", locked.extras.getString(Notification.EXTRA_TEXT))
+        assertFalse("plan" in locked.extras.toString() + locked.publicVersion?.extras)
+        guard.setKeyguardLocked(false)
+        context.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+        val open = popup("Claude wants to edit a file")
+        guard.setKeyguardLocked(true)
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        popup("Something waits for your answer")
+        // A tap on the earlier popup counts for nothing while the phone is locked.
+        assertTrue(sheet(open, "Approve").get().isFinishing)
+        assertTrue(keys.desk.decisions.isEmpty())
+        service.destroy()
+        assertNull(note(ApprovalPopup.CHANGE))
+    }
+
+    @Test fun anOldPopupCannotAnswerTheNextChange() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        keys.desk.add("e7", "one\n", "two\n")
+        waits(1)
+        val old = popup("Claude wants to edit a file")
+        sheet(old, "Deny")
+        popup("Nothing changed", ApprovalPopup.RESULT)
+        keys.desk.add("e8", null, "new\n")
+        waits(1)
+        val next = popup("Claude wants to make a new file")
+        val asked = approvalKeys.asked
+        assertTrue(sheet(old, "Approve").get().isFinishing)
+        assertNotEquals(intent(old, "Approve").savedIntent.getStringExtra(ApprovalPopup.TOKEN), intent(next, "Approve").savedIntent.getStringExtra(ApprovalPopup.TOKEN))
+        val late = Intent(context, RemoteAccessService::class.java).setAction(ApprovalPopup.DENY)
+        service.withIntent(late.putExtra(ApprovalPopup.TOKEN, intent(old, "Approve").savedIntent.getStringExtra(ApprovalPopup.TOKEN))).startCommand(0, 2)
+        service.withIntent(Intent(late).putExtra(ApprovalPopup.TOKEN, null as String?)).startCommand(0, 3)
+        ShadowLooper.idleMainLooper()
+        assertEquals(asked, approvalKeys.asked)
+        assertEquals(listOf("e7"), keys.desk.decisions.map { it[0] })
+        service.destroy()
+    }
+
+    @Test fun whatNeedsCareIsNeverApprovedFromThePopup() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        val long = (1..30).joinToString("") { "line $it\n" }
+        fun check(title: String, line: String) {
+            waits(1)
+            val note = popup(title)
+            assertEquals(listOf("Deny", "Look first"), buttons(note))
+            assertTrue(words(note).toString(), line in words(note))
+            assertEquals(MainActivity.OPEN_CHANGE, intent(note, "Look first").savedIntent.action)
+            keys.desk.waiting.clear()
+            waits(0)
+            val end = System.nanoTime() + 5_000_000_000
+            while (note(ApprovalPopup.CHANGE) != null && System.nanoTime() < end) { Thread.sleep(20); ShadowLooper.idleMainLooper() }
+            assertNull(note(ApprovalPopup.CHANGE))
+        }
+        keys.desk.add("e1", "one\n", null)
+        check("Claude wants to remove a file", "Look at it before you allow a removal.")
+        keys.desk.add("e2", null, "run\n") { it.replace("program: no", "program: yes") }
+        check("Claude wants to make a new file", "It can be run as a program, so look at it first.")
+        keys.desk.add("e3", "one\n", "a\u0000b\n")
+        check("Claude wants to edit a file", "It is not text, so look at it first.")
+        keys.desk.add("e4", null, long)
+        check("Claude wants to make a new file", "It is too long to show here, so look at it first.")
+        // Contents that do not match the signed text are never shown, and get no buttons.
+        keys.desk.add("e5", "one\n", "two\n")
+        keys.desk.parts["e5 after"] = "evil\n".toByteArray()
+        waits(1)
+        assertTrue(buttons(popup("Something waits for your answer")).isEmpty())
+        service.destroy()
+    }
+
+    @Test fun aLostAnswerFromThePopupIsCalledUnsureAndDenyStillWorksWithoutTheSecondKey() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        keys.desk.add("e7", "one\n", "two\n")
+        waits(1)
+        val note = popup("Claude wants to edit a file")
+        keys.desk.failure = IOException("lost")
+        sheet(note, "Approve")
+        popup("Not sure it arrived", ApprovalPopup.RESULT)
+        popup("Something waits for your answer")
+        keys.desk.failure = null
+        approvalKeys.denyBroken = true
+        waits(1)
+        sheet(popup("Claude wants to edit a file"), "Deny")
+        popup("Nothing changed", ApprovalPopup.RESULT)
+        assertEquals(4, keys.desk.decisions.single().size)
         service.destroy()
     }
 

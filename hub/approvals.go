@@ -186,6 +186,8 @@ func (h *Hub) approvals(w http.ResponseWriter, r *http.Request, p Phone) bool {
 			Decision  string `json:"decision"`
 			Until     string `json:"until"`
 			Signature string `json:"signature"`
+			DenyKey   string `json:"deny_key"`
+			Vouched   string `json:"vouched"`
 		}
 		if !body(&d) {
 			return true
@@ -194,9 +196,17 @@ func (h *Hub) approvals(w http.ResponseWriter, r *http.Request, p Phone) bool {
 			http.Error(w, "bad decision", http.StatusBadRequest)
 			return true
 		}
+		args := object{"change": d.Change, "decision": d.Decision, "until": d.Until, "signature": d.Signature}
+		if d.DenyKey != "" || d.Vouched != "" {
+			// A second key of the phone that can only turn changes down. Commander checks who vouched for it.
+			if d.Decision != "discard" || !p256Key.MatchString(d.DenyKey) || !signature.MatchString(d.Vouched) {
+				http.Error(w, "bad decision", http.StatusBadRequest)
+				return true
+			}
+			args["deny_key"], args["vouched"] = d.DenyKey, d.Vouched
+		}
 		// Once sent it must run to its end, even if the phone loses its network.
-		raw, err := h.commander.call(context.WithoutCancel(r.Context()), "decide_proposal",
-			object{"change": d.Change, "decision": d.Decision, "until": d.Until, "signature": d.Signature})
+		raw, err := h.commander.call(context.WithoutCancel(r.Context()), "decide_proposal", args)
 		outcome := "ok"
 		if err != nil {
 			outcome = err.Error()
@@ -215,7 +225,7 @@ func (h *Hub) approvals(w http.ResponseWriter, r *http.Request, p Phone) bool {
 			answer(nil, err)
 			return true
 		}
-		send(object{"device": device, "changes": names})
+		send(object{"device": device, "changes": names, "deny_keys": true})
 	case len(parts) == 1 && changeName.MatchString(parts[0]):
 		answer(h.commander.call(r.Context(), "read_proposal", object{"change": parts[0]}))
 	case len(parts) == 2 && changeName.MatchString(parts[0]) && (parts[1] == "before" || parts[1] == "after"):

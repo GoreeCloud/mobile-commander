@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const hubVersion = "0.1.0-dev.8"
+const hubVersion = "0.1.0-dev.9"
 
 const usage = `usage: mc-hub COMMAND FOLDER ...
 
