@@ -112,7 +112,10 @@
         <item quantity="one">%1$d passed</item>
         <item quantity="other">All %1$d passed</item>
     </plurals>
-    <string name="merge_some_skipped">%1$d passed, %2$d skipped</string>
+    <plurals name="merge_some_passed">
+        <item quantity="one">%1$d passed, %2$d skipped</item>
+        <item quantity="other">%1$d passed, %2$d skipped</item>
+    </plurals>
     <plurals name="merge_needed">
         <item quantity="one">The project needs the first one.</item>
         <item quantity="other">The project needs the first %1$d.</item>
@@ -134,11 +137,17 @@
         <item quantity="one">%1$d line added</item>
         <item quantity="other">%1$d lines added</item>
     </plurals>
-    <string name="merge_removed">%1$d removed</string>
+    <plurals name="merge_removed">
+        <item quantity="one">%1$d removed</item>
+        <item quantity="other">%1$d removed</item>
+    </plurals>
     <string name="merge_group_guard">Protects the project</string>
     <string name="merge_group_code">The program</string>
     <string name="merge_group_notes">Notes</string>
-    <string name="merge_show_more">Show %1$d more</string>
+    <plurals name="merge_show_more">
+        <item quantity="one">Show %1$d more</item>
+        <item quantity="other">Show %1$d more</item>
+    </plurals>
     <string name="merge_was">Was called %1$s</string>
     <string name="merge_wrap">Long lines wrap, so nothing can hide beyond the edge.</string>
     <string name="merge_merged">Merged</string>

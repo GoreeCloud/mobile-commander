@@ -340,6 +340,13 @@ class MainActivityFlowTest {
         press("Look at it")
         eventually("Not ready yet")
         absent("Approve merge")
+        // Nor do passed tests help if GitHub would refuse it for another reason.
+        press("Decide later")
+        keys.desk.now = ApprovalHub.Now(false, false, MergeTest.list(MergeRequestTest.tests())!!, listOf("It is still a draft."))
+        press("Look at it")
+        eventually("Not ready yet")
+        shown("It is still a draft.")
+        absent("Approve merge")
         press("Don’t allow")
         eventually("Turned down")
         shown("Nothing was merged: mobile-commander #12 stays as it is.")

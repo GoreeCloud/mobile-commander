@@ -126,7 +126,7 @@ private fun Warned(text: String) = Row(Modifier.padding(top = 14.dp)) {
 private fun summary(tests: List<MergeTest>): String {
     val passed = tests.count { it.state == State.PASSED }
     return if (passed == tests.size) pluralStringResource(R.plurals.merge_all_passed, passed, passed)
-    else stringResource(R.string.merge_some_skipped, passed, tests.size - passed)
+    else pluralStringResource(R.plurals.merge_some_passed, passed, passed, tests.size - passed)
 }
 
 @Composable
@@ -182,7 +182,7 @@ private fun about(request: MergeRequest, test: String) = if (request.project != 
 
 @Composable
 private fun lines(added: Int, removed: Int) =
-    pluralStringResource(R.plurals.merge_added, added, added) + ", " + stringResource(R.string.merge_removed, removed)
+    pluralStringResource(R.plurals.merge_added, added, added) + ", " + pluralStringResource(R.plurals.merge_removed, removed, removed)
 
 @Composable
 private fun FilesPage(page: ApprovalPage.Merge, opened: MutableList<MergeFile.Group>, up: () -> Unit, open: (MergeFile) -> Unit) = Page {
@@ -209,7 +209,7 @@ private fun FilesPage(page: ApprovalPage.Merge, opened: MutableList<MergeFile.Gr
             if (left > 0) {
                 Rule()
                 TextButton({ opened += group }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) {
-                    Text(stringResource(R.string.merge_show_more, left))
+                    Text(pluralStringResource(R.plurals.merge_show_more, left, left))
                 }
             }
         }
