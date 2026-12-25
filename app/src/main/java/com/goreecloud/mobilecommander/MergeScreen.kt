@@ -116,7 +116,7 @@ private fun NotReady(page: ApprovalPage.Merge, client: String) {
 }
 
 @Composable
-private fun Warned(text: String) = Row(Modifier.padding(top = 14.dp)) {
+internal fun Warned(text: String) = Row(Modifier.padding(top = 14.dp)) {
     Icon(Icons.careful, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.error)
     Spacer(Modifier.width(12.dp))
     Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)

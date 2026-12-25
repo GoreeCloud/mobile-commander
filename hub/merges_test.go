@@ -105,7 +105,7 @@ func TestTheOwnerChoosesTheMergeProgram(t *testing.T) {
 		`{"command":["/bin/a"],"merges":[]}`: false, `{"command":["/bin/a"],"merges":["b"]}`: false, `{"merges":["/bin/b"]}`: false,
 	} {
 		os.WriteFile(file, []byte(text), 0o600)
-		files, merges, err := s.desks()
+		files, merges, _, err := s.desks()
 		if (err == nil) != good || good && (files == nil || (merges != nil) != strings.Contains(text, "merges")) {
 			t.Fatal(text, files, merges, err)
 		}

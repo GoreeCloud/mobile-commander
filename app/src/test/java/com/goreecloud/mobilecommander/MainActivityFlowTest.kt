@@ -140,7 +140,7 @@ class MainActivityFlowTest {
             statements[change] = statement(ChangeRequestTest.statement(change, before?.toByteArray(), after?.toByteArray()))
             waiting.add(0, change)
         }
-        override fun changes(): ApprovalHub.Waiting { failure?.let { throw it }; return ApprovalHub.Waiting("Home Server", waiting.toList(), denyKeys) }
+        override fun changes(): ApprovalHub.Waiting { failure?.let { throw it }; return ApprovalHub.Waiting("Home Server", waiting.toList(), denyKeys, running = running.toList()) }
         override fun statement(change: String) = ApprovalHub.Statement(statements.getValue(change), denyKeys)
         override fun contents(change: String, part: String, most: Int) = parts["$change $part"]
         fun addMerge(change: String, tests: ByteArray = MergeRequestTest.tests(), files: ByteArray = MergeRequestTest.files(), guard: Boolean = false, unseen: Boolean = false) {
@@ -150,6 +150,13 @@ class MainActivityFlowTest {
             waiting.add(0, change)
             now = ApprovalHub.Now(true, false, MergeTest.list(tests)!!, emptyList())
         }
+        val running = mutableListOf<String>()
+        fun addCommand(change: String, statement: String = CommandRequestTest.statement(change)) {
+            statements[change] = statement
+            waiting.add(0, change)
+        }
+        @Volatile var outcome: CommandOutcome? = CommandOutcome("running", null, null, null, "", false)
+        override fun outcome(change: String) = outcome ?: throw ApprovalHub.Away()
         lateinit var now: ApprovalHub.Now
         var asTested: Boolean? = true
         var refuse: String? = null
@@ -397,6 +404,162 @@ class MainActivityFlowTest {
         keys.desk.parts["m3 tests"] = MergeRequestTest.tests("android" to "passed")
         press("Look at it")
         eventually("Don’t trust this")
+        service.destroy()
+    }
+
+    // ---- Commands ----
+
+    /** Lets the time pass after which the phone asks again how a command goes. */
+    private fun later(done: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000
+        while (!done() && System.nanoTime() < end) { Thread.sleep(20); ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS) }
+        assertTrue(done())
+    }
+    private fun there(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun running(change: String): Notification? =
+        shadowOf(context.getSystemService(NotificationManager::class.java)).getNotification(change, ApprovalPopup.RUN)
+
+    @Test fun aCommandIsShownSignedFollowedAndReported() {
+        keys.desk.addCommand("r3")
+        val service = setUpApprovals()
+        eventually("Connected")
+        waits(1)
+        eventually("A change waits")
+        press("Look at it")
+        eventually("Run this?")
+        shown("Claude asks to run one command on your Home Server.")
+        shown("Send commits to GitHub")
+        shown("git push origin feat/clearer-notes")
+        shown("GoreeCloud / commander")
+        shown("use the internet and your GitHub sign-in")
+        shown("Commander can’t undo this")
+        shown("Claude’s reason, not checked")
+        shown("The tests passed.")
+        press("Approve")
+        eventually("Running")
+        assertEquals("Run this command", approvalKeys.title)
+        val (change, decision, until, signature) = keys.desk.decisions.single()
+        assertEquals("r3" to "apply", change to decision)
+        assertTrue(checked(approvalKeys.pair!!, keys.desk.statements["r3"] + "decision: apply\nuntil: $until\n", signature))
+        assertEquals(Approvals.Outcome.APPROVED, context.remote.approvals.last?.outcome)
+        keys.desk.outcome = CommandOutcome("finished", 0, 4, null, "To github.com\n * [new branch] \u202ex\n", false)
+        later { there("It worked") }
+        shown("Send commits to GitHub, finished in 4 seconds.")
+        shown("To github.com\n * [new branch] ‹U+202E›x")
+        shown("Claude gets this text too.")
+        assertNull(running("r3"))
+        press("Back to Access")
+        lastDecision("You approved Send commits to GitHub at ")
+        service.destroy()
+    }
+
+    @Test fun aCommandThatNeedsCareAsksTwiceAndCanBeTurnedDown() {
+        keys.desk.addCommand("r3", CommandRequestTest.statement("r3", listOf("/usr/bin/bash", "-c", "one\ntwo"), care = true))
+        val service = setUpApprovals()
+        eventually("Connected")
+        waits(1)
+        val note = popup("Claude wants to run a command")
+        assertEquals(listOf("Deny", "Look first"), buttons(note))
+        assertTrue("It needs a closer look first." in words(note))
+        assertFalse(words(note).any { "bash" in it })
+        press("Look at it")
+        eventually("Run this?")
+        shown("bash -c 'one↵\ntwo'")
+        shown("Read every word before you decide. This can do more than usual.")
+        absent("Approve")
+        press("Approve…")
+        assertEquals(0, approvalKeys.asked)
+        shown("Yes, I am sure")
+        press("Don’t allow")
+        eventually("Turned down")
+        shown("Send commits to GitHub was not run.")
+        assertEquals("discard", keys.desk.decisions.single()[1])
+        service.destroy()
+    }
+
+    @Test fun aCommandIsApprovedStoppedAndReportedFromThePopup() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        keys.desk.addCommand("r3")
+        waits(1)
+        val note = popup("Claude wants to run a command")
+        assertEquals("Send commits to GitHub, on your Home Server", note.extras.getString(Notification.EXTRA_TEXT))
+        assertEquals(listOf("Deny", "Approve"), buttons(note))
+        assertTrue(words(note).toString(), words(note).containsAll(listOf("git push origin feat/clearer-notes",
+            "In GoreeCloud / commander. It can use the internet and your GitHub sign-in. Commander can’t undo this.")))
+        assertFalse("GitHub" in note.publicVersion!!.extras.toString())
+        approvalKeys.open = true
+        val sheet = sheet(note, "Approve")
+        shown("Run this?")
+        shown("git push origin feat/clearer-notes")
+        assertEquals("Run this command" to "Send commits to GitHub", approvalKeys.title to approvalKeys.detail)
+        assertTrue(keys.desk.decisions.isEmpty())
+        approvalKeys.answer()
+        assertTrue(sheet.get().isFinishing)
+        later { title(running("r3")) == "Running" }
+        assertNull(note(ApprovalPopup.CHANGE))
+        // The first no takes the screen lock once, as for every other request.
+        approvalKeys.open = false
+        val asked = approvalKeys.asked
+        sheet(running("r3")!!, "Stop it")
+        later { title(running("r3")) == "Stopping" }
+        assertEquals(asked + 1, approvalKeys.asked)
+        assertTrue(buttons(running("r3")!!).isEmpty())
+        val stop = keys.desk.decisions.last()
+        assertEquals(listOf("r3", "discard"), stop.take(2))
+        assertTrue(checked(approvalKeys.deny!!, keys.desk.statements["r3"] + "decision: discard\nuntil: ${stop[2]}\n", stop[3]))
+        keys.desk.outcome = CommandOutcome("stopped", null, 7, null, "ready\n", false)
+        later { title(note(ApprovalPopup.RESULT)) == "Stopped" }
+        assertEquals("Send commits to GitHub was ended after 7 seconds. What it did until then stays.", note(ApprovalPopup.RESULT)!!.extras.getString(Notification.EXTRA_TEXT))
+        assertNull(running("r3"))
+        // A tap on that popup opens the result, once.
+        scenario!!.onActivity { it.startActivity(Intent(it, MainActivity::class.java).setAction(MainActivity.OPEN_CHANGE)) }
+        assertEquals("ready\n", context.remote.approvals.runs.unseen!!.outcome.ending)
+        service.destroy()
+        assertNull(context.remote.approvals.runs.unseen)
+    }
+
+    @Test fun aCommandThatFailedOrGotLostIsNeverCalledDone() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        for ((n, outcome, title, detail) in listOf(
+            listOf(1, CommandOutcome("finished", 1, 3, null, "no\n", true), "It didn’t work", "Send commits to GitHub stopped with error 1."),
+            listOf(2, CommandOutcome("failed", null, null, "It could not be started.", "", false), "It didn’t work", "Send commits to GitHub. It could not be started."),
+            listOf(3, CommandOutcome("time_limit", null, 1, null, "", false), "It took too long", "Send commits to GitHub was ended after 1 second. What it did until then stays."),
+            listOf(4, null, "Not sure how it went", "The computer that runs Send commits to GitHub does not answer any more. Look there before you ask for it again."))) {
+            keys.desk.outcome = CommandOutcome("running", null, null, null, "", false)
+            keys.desk.addCommand("r$n")
+            waits(1)
+            eventually("A change waits")
+            press("Look at it")
+            eventually("Run this?")
+            press("Approve")
+            eventually("Running")
+            keys.desk.outcome = outcome as CommandOutcome?
+            later { there(title as String) }
+            shown(detail as String)
+            shown("Nothing is tried again without you.")
+            press("Back to Access")
+        }
+        service.destroy()
+    }
+
+    @Test fun aRunningCommandCanBeStoppedOnItsPage() {
+        keys.desk.addCommand("r3")
+        val service = setUpApprovals()
+        eventually("Connected")
+        waits(1)
+        eventually("A change waits")
+        press("Look at it")
+        eventually("Run this?")
+        press("Approve")
+        eventually("Running")
+        press("Stop it")
+        eventually("Stopping")
+        assertEquals("discard", keys.desk.decisions.last()[1])
+        // Leaving and coming back finds it again.
+        keys.desk.running += "r3"
+        absent("Stop it")
         service.destroy()
     }
 

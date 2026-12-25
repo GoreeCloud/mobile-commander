@@ -17,8 +17,8 @@ import (
 
 const (
 	// What comes before the point in every P-256 key as Android exports it.
-	p256Start = "3059301306072a8648ce3d020106082a8648ce3d030107034200"
-	away      = "away" // the tag while Commander cannot be reached
+	p256Start   = "3059301306072a8648ce3d020106082a8648ce3d030107034200"
+	unreachable = "away" // the tag while no program can be reached
 )
 
 var (
@@ -42,20 +42,33 @@ func tagOf(changes []string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// knowsMerges is what a phone says about itself. One that does not say so never hears about a
-// merge, because it could neither show nor check one.
-func knowsMerges(r *http.Request) bool { return r.URL.Query().Get("merges") == "1" }
+// What a phone can show and check. Each newer version of the app knows everything that older ones did.
+const (
+	knowsFiles = iota
+	knowsMerges
+	knowsCommands
+)
 
-func (h *Hub) latest(merges bool) (news, chan struct{}) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if merges {
-		return h.news[1], h.changed
+// knows is what a phone says about itself. It never hears about a kind of request that it does not
+// name, because it could neither show nor check one.
+func knows(r *http.Request) int {
+	asked := r.URL.Query()
+	switch {
+	case asked.Get("merges") != "1":
+		return knowsFiles
+	case asked.Get("commands") != "1":
+		return knowsMerges
 	}
-	return h.news[0], h.changed
+	return knowsCommands
 }
 
-func (h *Hub) announce(now [2]news) {
+func (h *Hub) latest(level int) (news, chan struct{}) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.news[level], h.changed
+}
+
+func (h *Hub) announce(now [3]news) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if now == h.news {
@@ -73,69 +86,103 @@ func (h *Hub) desk(change string) *Commander {
 		return h.commander
 	case mergeName.MatchString(change):
 		return h.merges
+	case runName.MatchString(change):
+		return h.commands
 	}
 	return nil
 }
 
-func waitingAt(ctx context.Context, c *Commander, name *regexp.Regexp) ([]string, string, error) {
+// held is what one program holds: what waits, and commands that run.
+type held struct {
+	names, running []string
+	device         string
+}
+
+func waitingAt(ctx context.Context, c *Commander, name *regexp.Regexp) (held, error) {
 	ctx, stop := context.WithTimeout(ctx, 10*time.Second) // one slow program must not hold up the other
 	defer stop()
 	raw, err := c.call(ctx, "list_proposals", object{})
 	if err != nil {
-		return nil, "", err
+		return held{}, err
+	}
+	type entry struct {
+		Change string `json:"change"`
 	}
 	var list struct {
-		Device    string `json:"device"`
-		Proposals []struct {
-			Change string `json:"change"`
-		} `json:"proposals"`
+		Device    string  `json:"device"`
+		Proposals []entry `json:"proposals"`
+		Running   []entry `json:"running"`
 	}
 	if json.Unmarshal(raw, &list) != nil {
-		return nil, "", errAway
+		return held{}, errAway
 	}
-	names := []string{}
-	for _, p := range list.Proposals {
-		if name.MatchString(p.Change) {
-			names = append(names, p.Change)
+	own := func(from []entry) []string {
+		names := []string{}
+		for _, p := range from {
+			if name.MatchString(p.Change) {
+				names = append(names, p.Change)
+			}
 		}
+		return names
 	}
-	return names, clean(list.Device), nil
+	return held{own(list.Proposals), own(list.Running), clean(list.Device)}, nil
 }
 
-// waits is what waits right now, newest first, and whether a part of it could not be asked for.
+// waits is what waits right now, and whether a part of it could not be asked for. A phone starts
+// with the last one. Within a kind the newest comes first.
 type waits struct {
-	names   []string
-	device  string
+	held
 	partial bool
 }
 
-// changes asks what waits and tells every waiting phone. If only one of two programs answers, a
-// phone still hears about what the other one holds.
-func (h *Hub) changes(ctx context.Context, merges bool) (waits, error) {
-	files, device, err := waitingAt(ctx, h.commander, changeName)
-	count := func(names []string, err error) news {
-		if err != nil {
-			return news{Tag: away}
+// changes asks what waits and tells every waiting phone. If only some of the programs answer, a
+// phone still hears about what those hold.
+func (h *Hub) changes(ctx context.Context, level int) (waits, error) {
+	var now [3]news
+	var all waits
+	var answered bool
+	var failed error
+	// Commands go last, so a phone starts with them: they lapse, and someone is waiting for them.
+	desks := [3]struct {
+		from  *Commander
+		name  *regexp.Regexp
+		first bool
+	}{{h.commander, changeName, false}, {h.merges, mergeName, true}, {h.commands, runName, false}}
+	var result waits
+	var err error
+	for i, d := range desks {
+		if d.from != nil {
+			more, away := waitingAt(ctx, d.from, d.name)
+			if away != nil {
+				all.partial, failed = true, away
+			} else {
+				answered = true
+				if d.first {
+					all.names = append(append([]string{}, more.names...), all.names...)
+				} else {
+					all.names = append(append([]string{}, all.names...), more.names...)
+				}
+				if i == knowsCommands { // nothing else runs
+					all.running = more.running
+				}
+				if all.device == "" {
+					all.device = more.device
+				}
+			}
 		}
-		return news{tagOf(names), len(names)}
-	}
-	now := [2]news{count(files, err), count(files, err)}
-	all := waits{names: files, device: device}
-	if h.merges != nil {
-		more, label, failed := waitingAt(ctx, h.merges, mergeName)
-		both := waits{names: append(append([]string{}, more...), files...), device: device, partial: err != nil || failed != nil}
-		if device == "" {
-			both.device = label
+		now[i] = news{Tag: unreachable}
+		if answered {
+			now[i] = news{tagOf(all.names), len(all.names)}
 		}
-		if err == nil || failed == nil {
-			now[1] = count(both.names, nil)
-			if merges {
-				all, err = both, nil
+		if i == level {
+			result, err = all, nil
+			if !answered {
+				err = failed
 			}
 		}
 	}
 	h.announce(now)
-	return all, err
+	return result, err
 }
 
 // lookEvery is slow because Commander keeps a receipt of every look. What the phone itself does,
@@ -155,7 +202,7 @@ func (h *Hub) watch(ctx context.Context, every time.Duration) {
 	defer tick.Stop()
 	for {
 		if h.commander != nil && h.approverHere() {
-			h.changes(ctx, true)
+			h.changes(ctx, knowsCommands)
 		}
 		select {
 		case <-tick.C:
@@ -285,12 +332,15 @@ func (h *Hub) approvals(w http.ResponseWriter, r *http.Request, p Phone) bool {
 	case r.Method != "GET":
 		http.NotFound(w, r)
 	case rest == "":
-		now, err := h.changes(r.Context(), knowsMerges(r))
+		now, err := h.changes(r.Context(), knows(r))
 		if err != nil {
 			answer(nil, err)
 			return true
 		}
 		reply := object{"device": now.device, "changes": now.names, "deny_keys": true}
+		if len(now.running) > 0 {
+			reply["running"] = now.running
+		}
 		if now.partial {
 			reply["partial"] = true
 		}
@@ -301,6 +351,8 @@ func (h *Hub) approvals(w http.ResponseWriter, r *http.Request, p Phone) bool {
 		answer(h.desk(parts[0]).call(r.Context(), "read_proposal", object{"change": parts[0]}))
 	case len(parts) == 2 && mergeName.MatchString(parts[0]) && parts[1] == "now":
 		answer(h.desk(parts[0]).call(r.Context(), "read_proposal", object{"change": parts[0], "part": "now"}))
+	case len(parts) == 2 && runName.MatchString(parts[0]) && parts[1] == "outcome":
+		answer(h.desk(parts[0]).call(r.Context(), "read_outcome", object{"change": parts[0]}))
 	case len(parts) == 2 && hasPart(parts[0], parts[1]):
 		offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
 		if err != nil || offset < 0 {
@@ -319,7 +371,7 @@ func hasPart(change, part string) bool {
 	if mergeName.MatchString(change) {
 		return part == "tests" || part == "files"
 	}
-	return part == "before" || part == "after"
+	return changeName.MatchString(change) && (part == "before" || part == "after")
 }
 
 // confirm makes a phone an approver, for exactly the key whose code the owner compared.

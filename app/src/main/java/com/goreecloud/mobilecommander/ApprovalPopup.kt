@@ -29,7 +29,8 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "approval-popup").apply { isDaemon = true } }
     private val manager get() = app.getSystemService(NotificationManager::class.java)
-    private var shown: ApprovalPage.Ready? = null
+    /** A change to a file or a command. */
+    private var shown: Answerable? = null
     /** A merge is too much for a popup, so it only says that something waits. This keeps two of them apart. */
     private var other = "waiting"
     private var count = 0
@@ -81,9 +82,9 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
             val page = try { ApprovalDesk.load(keys.approvals(hub)) } catch (_: Exception) { null } // key storage and TLS fail with many types
             main.post {
                 if (mine == turn) {
-                    shown = page as? ApprovalPage.Ready
+                    shown = (page as? Answerable)?.takeIf { it is ApprovalPage.Ready || it is ApprovalPage.Command }
                     other = (page as? Answerable)?.request?.change ?: "waiting"
-                    if (page is ApprovalPage.Empty) clear() else draw()
+                    if (page is ApprovalPage.Empty || page is ApprovalPage.Running) clear() else draw()
                 }
             }
         }
@@ -117,22 +118,76 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
         .setVisibility(Notification.VISIBILITY_PUBLIC)
         .setContentText(app.getString(if (unlocked()) R.string.change_waits_line else R.string.popup_unlock))
 
-    private fun details(ready: ApprovalPage.Ready, token: String): Notification.Builder {
+    private fun details(ready: Answerable, token: String) = if (ready is ApprovalPage.Command) command(ready, token) else change(ready as ApprovalPage.Ready, token)
+
+    private fun denyButton(ready: Answerable, token: String, label: Int) = button(label, if (approvals.deniesAtOnce(ready)) PendingIntent.getService(app, 3,
+        Intent(app, RemoteAccessService::class.java).setAction(DENY).setIdentifier(token).putExtra(TOKEN, token), PendingIntent.FLAG_IMMUTABLE) else sheet(4, DENY, token))
+
+    private fun frame(ready: Answerable, title: String, text: String, open: RemoteViews): Notification.Builder {
+        val note = base().setContentTitle(title).setContentText(text).setContentIntent(look())
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(plain().build())
+        if (ready.more > 0) note.setSubText(app.getString(R.string.popup_one_of, ready.more + 1))
+        open.setTextViewText(R.id.popup_title, title)
+        open.setTextViewText(R.id.popup_text, text)
+        note.setStyle(Notification.DecoratedCustomViewStyle()).setCustomBigContentView(open)
+        // Before Android 12 the small form also has to be given, or it stays empty.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) note.setCustomContentView(RemoteViews(app.packageName, R.layout.popup_small).apply {
+            setTextViewText(R.id.popup_title, title)
+            setTextViewText(R.id.popup_text, text)
+        })
+        return note
+    }
+
+    private fun command(ready: ApprovalPage.Command, token: String): Notification.Builder {
+        val request = ready.request
+        val size = app.resources.configuration
+        val fits = fits(request, commandNote(request), size.fontScale, size.screenWidthDp)
+        val open = RemoteViews(app.packageName, R.layout.popup_open)
+        if (fits) open.addView(R.id.popup_lines, RemoteViews(app.packageName, R.layout.popup_line_command).apply { setTextViewText(R.id.popup_line, request.line) })
+        open.setTextViewText(R.id.popup_note, if (fits) commandNote(request) else app.getString(R.string.popup_careful_command))
+        val note = frame(ready, app.getString(R.string.popup_command, visible(request.client).take(40)),
+            app.getString(R.string.popup_command_where, visible(request.title), visible(request.device)), open)
+        note.addAction(denyButton(ready, token, R.string.popup_deny))
+        note.addAction(if (fits) button(R.string.change_allow, sheet(5, APPROVE, token)) else button(R.string.popup_look, look()))
+        if (!fits) note.setColor(app.getColor(R.color.popup_careful))
+        return note
+    }
+
+    private fun commandNote(request: CommandRequest) = app.getString(R.string.popup_command_note, visible(request.place), visible(request.can), visible(request.undo)) +
+        request.affects?.let { " " + app.getString(R.string.popup_command_affects, visible(it)) }.orEmpty()
+
+    // ---- A command that runs, and how it went ----
+
+    fun runs(run: ApprovalPage.Running) {
+        val token = token(run)
+        val name = visible(run.request.title)
+        val note = base().setSmallIcon(R.drawable.popup_running).setContentTitle(app.getString(if (run.stopping) R.string.command_stopping else R.string.command_running))
+            .setContentText(name).setContentIntent(look()).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(base().setSmallIcon(R.drawable.popup_running).setContentTitle(app.getString(R.string.command_running)).build())
+            .setShowWhen(true).setWhen(run.sinceMillis).setUsesChronometer(true)
+        if (!run.stopping) note.addAction(denyButton(run, token, R.string.command_stop))
+        channel()
+        manager.notify(run.request.change, RUN, note.build())
+    }
+
+    fun quiet(change: String) = manager.cancel(change, RUN)
+
+    fun ran(result: ApprovalPage.Ran) = say(ranTitle(app, result.outcome), ranDetail(app, result),
+        if (result.outcome.worked) R.drawable.popup_done else R.drawable.popup_careful)
+
+    private fun change(ready: ApprovalPage.Ready, token: String): Notification.Builder {
         val request = ready.request
         val size = app.resources.configuration
         val large = size.fontScale > LARGE
         val fits = fits(ready, size.fontScale, size.screenWidthDp)
         val title = title(request)
         val text = app.getString(R.string.popup_where, visible(request.name), ready.device)
-        val note = base().setContentTitle(title).setContentText(text).setContentIntent(look())
-            .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(plain().build())
-        if (ready.more > 0) note.setSubText(app.getString(R.string.popup_one_of, ready.more + 1))
-        note.addAction(button(R.string.popup_deny, if (approvals.deniesAtOnce(ready)) PendingIntent.getService(app, 3,
-            Intent(app, RemoteAccessService::class.java).setAction(DENY).setIdentifier(token).putExtra(TOKEN, token), PendingIntent.FLAG_IMMUTABLE) else sheet(4, DENY, token)))
+        val open = RemoteViews(app.packageName, R.layout.popup_open)
+        val note = frame(ready, title, text, open)
+        note.addAction(denyButton(ready, token, R.string.popup_deny))
         note.addAction(if (fits) button(R.string.change_allow, sheet(5, APPROVE, token)) else button(R.string.popup_look, look()))
         if (!fits) note.setColor(app.getColor(R.color.popup_careful))
         val content = ready.content
-        val open = RemoteViews(app.packageName, R.layout.popup_open)
         val body = when {
             !fits -> careful(ready)
             request.to != null -> app.getString(R.string.popup_moves, visible(request.to))
@@ -140,20 +195,12 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
             else -> app.getString(R.string.change_undo)
         }
         if (fits && content is ApprovalPage.Content.Text) content.difference.lines.forEach { open.addView(R.id.popup_lines, row(it)) }
-        open.setTextViewText(R.id.popup_title, title)
-        open.setTextViewText(R.id.popup_text, text)
         open.setTextViewText(R.id.popup_note, body)
         if (large) {
             for (id in listOf(R.id.popup_title, R.id.popup_text)) open.setInt(id, "setMaxLines", 1)
             // The lines themselves matter more than the sentence about them.
             if (fits && content is ApprovalPage.Content.Text) open.setViewVisibility(R.id.popup_note, View.GONE)
         }
-        note.setStyle(Notification.DecoratedCustomViewStyle()).setCustomBigContentView(open)
-        // Before Android 12 the small form also has to be given, or it stays empty.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) note.setCustomContentView(RemoteViews(app.packageName, R.layout.popup_small).apply {
-            setTextViewText(R.id.popup_title, title)
-            setTextViewText(R.id.popup_text, text)
-        })
         return note
     }
 
@@ -192,14 +239,14 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
     // ---- The answers ----
 
     /** The request on the popup, if [token] still names it and the phone is unlocked. */
-    fun claim(token: String?): ApprovalPage.Ready? = shown?.takeIf { !sending && token(it) == token && unlocked() }
+    fun claim(token: String?): Answerable? = (approvals.runs.of(token) ?: shown?.takeIf { token(it) == token })?.takeIf { !sending && unlocked() }
 
     /** Deny, without opening anything. */
     fun deny(token: String?) {
         val ready = claim(token) ?: return draw()
         approvals.answer(null, ready, Decision.DISCARD, "", null) { reply ->
             // The key can be gone, for example when the screen lock was removed. Then Deny asks for the fingerprint again.
-            if (reply is Approvals.Reply.Signed) send(ready, reply) else { approvals.endDeny(); raised = ""; draw() }
+            if (reply is Approvals.Reply.Signed) send(ready, reply) else { approvals.endDeny(); raised = ""; draw(); if (ready is ApprovalPage.Running) runs(ready) }
         }
     }
 
@@ -212,12 +259,12 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
         if (--count > 0) load()
     }
 
-    fun send(ready: ApprovalPage.Ready, reply: Approvals.Reply.Signed) {
-        if (sending || shown !== ready) return
+    fun send(ready: Answerable, reply: Approvals.Reply.Signed) {
+        if (sending || shown !== ready && ready !is ApprovalPage.Running) return
         val hub = RemoteChoices(app).hub ?: return
         val keys = app.remote.keys
         sending = true
-        manager.cancel(CHANGE)
+        if (ready !is ApprovalPage.Running) manager.cancel(CHANGE)
         worker.execute {
             val refused = try {
                 keys.approvals(hub).decide(ready.request.change, reply.decision, reply.until, hex(reply.signature), reply.deny)
@@ -226,7 +273,7 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
             } catch (_: Exception) { // whatever went wrong, nobody can say from here whether it arrived
                 app.getString(R.string.change_unsure) to app.getString(R.string.popup_unsure, visible(ready.request.name)) }
             main.post {
-                approvals.remember(when {
+                if (ready !is ApprovalPage.Running) approvals.remember(when {
                     refused == null -> if (reply.decision == Decision.APPLY) Approvals.Outcome.APPROVED else Approvals.Outcome.TURNED_DOWN
                     refused.first == app.getString(R.string.change_refused) -> Approvals.Outcome.REFUSED
                     else -> Approvals.Outcome.UNSURE
@@ -241,17 +288,25 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
         }
     }
 
-    private fun done(ready: ApprovalPage.Ready, decision: Decision) {
+    private fun done(ready: Answerable, decision: Decision) {
         val name = visible(ready.request.name)
+        val command = ready.request as? CommandRequest
+        if (command != null) return when {
+            ready is ApprovalPage.Running -> approvals.runs.follow(ApprovalPage.Running(command, ready.denyKeys, ready.sinceMillis, stopping = true))
+            decision == Decision.APPLY -> approvals.runs.follow(ApprovalPage.Running(command, ready.denyKeys, System.currentTimeMillis()))
+            else -> say(app.getString(R.string.popup_not_run), app.getString(R.string.popup_not_run_detail, name), R.drawable.popup_denied)
+        }
         if (decision == Decision.APPLY) say(app.getString(R.string.change_done),
-            if (ready.request.action == Action.EDIT) app.getString(R.string.popup_done_edit, name, ready.device) else app.getString(R.string.change_done_detail, name),
+            if (ready is ApprovalPage.Ready && ready.request.action == Action.EDIT) app.getString(R.string.popup_done_edit, name, ready.device) else app.getString(R.string.change_done_detail, name),
             R.drawable.popup_done)
         else say(app.getString(R.string.popup_denied), app.getString(R.string.popup_denied_detail, name), R.drawable.popup_denied)
     }
 
+    private fun channel() = manager.createNotificationChannel(NotificationChannel(CHANNEL, app.getString(R.string.approvals), NotificationManager.IMPORTANCE_HIGH))
+
     /** A short popup that goes away by itself. */
     fun say(title: String, text: String, icon: Int) {
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, app.getString(R.string.approvals), NotificationManager.IMPORTANCE_HIGH))
+        channel()
         manager.notify(RESULT, base().setSmallIcon(icon).setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(look()).setAutoCancel(true).setTimeoutAfter(RESULT_MILLIS).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(base().setSmallIcon(icon).setContentTitle(title).build()).build())
@@ -264,11 +319,12 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
         const val CHANNEL = "changes"
         const val CHANGE = 2
         const val RESULT = 3
+        const val RUN = 4
         private const val RESULT_MILLIS = 8_000L
         private const val MOST_ROWS = 7
         private const val LARGE = 1.15f
 
-        fun token(ready: ApprovalPage.Ready) = sha256(ready.request.statement.toByteArray())
+        fun token(ready: Answerable) = sha256(ready.request.statement.toByteArray())
 
         /**
          * Only what can be seen completely in the open popup may be approved from it. Android gives an open popup about
@@ -280,6 +336,18 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
             val note = if (scale > LARGE) 0f else 36 * scale + 8
             val rows = ((242 - 39 * scale - note) / (17 * scale)).toInt().coerceAtMost(MOST_ROWS)
             return inRow > 0 && fits(ready, inRow, rows)
+        }
+
+        /** A command also needs room for what it can do, because that is part of the decision. */
+        fun fits(request: CommandRequest, about: String, fontScale: Float, screenWidth: Int): Boolean {
+            val scale = fontScale.coerceAtLeast(1f)
+            val inRow = ((screenWidth - 136) / (7.8f * scale)).toInt()
+            val inNote = ((screenWidth - 128) / (6.6f * scale)).toInt()
+            if (request.care || inRow <= 0 || inNote <= 0) return false
+            // A long word starts a new row, so half a row can stay empty.
+            val rows = request.line.length / inRow + 1 + if (request.line.length > inRow) 1 else 0
+            val notes = about.length / inNote + 1
+            return rows <= MOST_ROWS && rows * 18 * scale + 8 + notes * 19 * scale + 16 <= 242 - 39 * scale
         }
 
         private fun fits(ready: ApprovalPage.Ready, inRow: Int, rows: Int): Boolean = !ready.request.askTwice && when (val content = ready.content) {

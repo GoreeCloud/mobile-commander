@@ -130,7 +130,7 @@ internal fun StatusIcons(over: Color) {
 
 // ---- Artwork ----
 
-internal enum class Art { ANSWERED, REFUSED, WAITING, RESTING, BLOCKED, LOST }
+internal enum class Art { ANSWERED, REFUSED, WAITING, RESTING, BLOCKED, LOST, FAILED }
 
 /** Drawn in the icon's own 108-unit space, about three times its size. The icon itself is not changed. */
 @Composable
@@ -154,6 +154,11 @@ private fun CommandArt(art: Art, c: StateColors, tall: Boolean, modifier: Modifi
             }
             Art.WAITING -> {
                 for (x in listOf(58.5f, 67.5f, 76.5f)) drawCircle(c.mark, 3.2f * u, Offset(x * u, 54 * u))
+                arrow(-14f, c.trail, u); arrow(2f, c.trail, u); arrow(18f, c.trail, u)
+            }
+            Art.FAILED -> {
+                line(c.mark, 7f, u, 67.5f to 41f, 67.5f to 55f)
+                line(c.mark, 7f, u, 67.5f to 66f, 67.5f to 66.1f)
                 arrow(-14f, c.trail, u); arrow(2f, c.trail, u); arrow(18f, c.trail, u)
             }
             Art.RESTING -> line(c.mark, 6.5f, u, 60f to 54f, 75f to 54f)
