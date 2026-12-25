@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.20
+**Internal revision:** rev.21
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-24T13:30:35+00:00
+**Last edited:** 2026-12-24T19:00:00+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -101,3 +101,11 @@ Rollback: revert the pull request. No stored data changed.
 - One tap reads the ticked details. They also clear on opening another screen.
 - What the hub may read, and how long access lasts, can change while remote access is on.
 - Choosing a file shows its details at once, and the keyboard closes after pairing.
+
+## 0.1.0-dev.8, December 24, 2026
+
+- **Approve changes on the phone.** A change that an AI asked for on the owner's computer can be read, checked and decided here, with a fingerprint or the screen lock. See [Approving changes](APPROVALS.md). Off until the owner sets it up on the phone, the hub and Commander.
+- The hub carries waiting changes and signed decisions, but only for phones that the owner made approvers.
+- A button shows when a page has more below, because the floating bar could cover it.
+- Storage now says how much is used, like its bar.
+- New permissions, both granted without asking: `USE_BIOMETRIC` for the fingerprint and `HIDE_OVERLAY_WINDOWS` against drawing over a request.

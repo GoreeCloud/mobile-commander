@@ -1,8 +1,8 @@
 # Roadmap
 
-**Internal revision:** rev.14
+**Internal revision:** rev.15
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-23T19:54:59+00:00
+**Last edited:** 2026-12-24T19:00:00+00:00
 **Status:** Development candidate; no release
 
 First qualify Android lifecycle and upstream compatibility/licensing. Next implement native Android agent and real device tests, then an authenticated outbound gateway and typed tools. Qualify applicable MIPS and integrations individually before advanced capabilities, platform expansion and release. Require tested security, accessibility, recovery, packaging, review and CI; no dates or release claims.
@@ -31,4 +31,5 @@ Qualify the expanded local summary and stop-all control on a disposable emulator
 2. The hosted emulator check covers the file picker, blocked screenshots, large text and dark mode. Still open: a real phone, screen reader, battery use and tablet.
 3. Done December 23: a visible service that the owner starts and stops, with a read-only connection to a private hub.
 4. Run the hub, and review its tools in Mesh. Then move phone keys to GoreeCloud Identity once it is live. Do not add a pairing protocol of our own.
-5. Actions, once Mesh can ask the owner to approve them.
+5. In progress December 24: approving changes on the owner's computer from the phone. Next: a real phone, then commands.
+6. Actions on the phone itself.

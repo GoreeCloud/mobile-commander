@@ -14,7 +14,7 @@ import (
 const socket = "hub.sock"
 
 type order struct {
-	Do    string `json:"do"` // status, read, waiting or allow
+	Do    string `json:"do"` // status, read, waiting, allow, offers or approver
 	Phone string `json:"phone,omitempty"`
 	What  string `json:"what,omitempty"`
 	Code  string `json:"code,omitempty"`
@@ -45,6 +45,14 @@ func (h *Hub) obey(ctx context.Context, o order) (r reply) {
 		} else if err = h.store.approve(o.Phone, key); err == nil {
 			h.forget(key)
 		}
+	case "offers":
+		h.mu.Lock()
+		for name, key := range h.offers {
+			r.Codes = append(r.Codes, name+": "+approvalCode(key))
+		}
+		h.mu.Unlock()
+	case "approver":
+		r.Text, err = h.confirm(o.Phone, o.Code)
 	default:
 		err = errors.New("unknown order")
 	}

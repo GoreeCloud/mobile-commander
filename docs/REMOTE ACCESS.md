@@ -1,8 +1,8 @@
 # Remote access
 
-**Internal revision:** rev.2
+**Internal revision:** rev.3
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-24T13:30:35+00:00
+**Last edited:** 2026-12-24T19:00:00+00:00
 **Status:** Development candidate; no release. Read-only.
 
 Remote access lets the owner's own tools read chosen details from the phone: battery, storage space, device details and background limits. It cannot change anything, open files, see the screen or use other apps.
@@ -40,7 +40,7 @@ Build the hub with Go 1.24 or later: `go build -C hub -trimpath -o mc-hub .` It 
 
 ## Mesh
 
-`mc-hub mcp ~/.mc-hub` is a Mesh service with two read-only tools, `phone_list` and `phone_read`. The Mesh owner must review and pin them before anyone can use them. Mesh has no way to approve actions yet, so this app offers none.
+`mc-hub mcp ~/.mc-hub` is a Mesh service with two read-only tools, `phone_list` and `phone_read`. The Mesh owner must review and pin them before anyone can use them. Neither changes anything.
 
 ## When the hub cannot be reached
 
@@ -51,10 +51,10 @@ The app names what it knows:
 
 ## Not finished
 
-- **A real phone has not connected yet.** Android 11 and 16 emulators pass every step with a real hub, including with the screen off and power saving on. On an Android 17 phone, pairing, turning on and unpairing work, but the connection still needs a private network that allows it.
+- **Two real phones have connected**, with Android 16 and 17, over NetBird, and answered a reading. Longer use has not been checked. Android 11 and 16 emulators pass every step with a real hub, including with the screen off and power saving on.
 - **Android 17 blocks two shortcuts.** An app cannot reach an address straight on Wi-Fi without a further permission, which this app does not request, and it cannot use a USB bridge. A private network app such as NetBird is [not part of that block](https://developer.android.com/privacy-and-security/local-network-definition). Its own rules must also let the phone reach the hub's port.
 - **Identity.** GoreeCloud Identity is not running yet, so the owner compares check codes and the hub keeps its own list of phones. When Identity is live, it should issue and withdraw phone keys, and this list should go.
-- **Actions**, such as ringing the phone or changing a setting, wait for approvals in Mesh.
+- **Actions on the phone**, such as ringing it or changing a setting, are not built. Changes on the owner's computer can be [approved on the phone](APPROVALS.md).
 - The hub's certificate lasts three years. After that, or if the hub's folder is lost, every phone must pair again. There is no renewal yet.
 - Battery use has not been measured. The phone keeps one quiet connection open and renews it every 40 seconds.
 - Some phone makers stop background apps. Remote access then stays off until the owner turns it on again.

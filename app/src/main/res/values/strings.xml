@@ -4,6 +4,81 @@
     <string name="place_inspect">Inspect</string>
     <string name="place_settings">Settings</string>
     <string name="go_back">Back</string>
+    <string name="show_more">Show more</string>
+
+    <!-- Approvals -->
+    <string name="approvals">Approve changes</string>
+    <string name="approvals_off">Not set up</string>
+    <string name="approvals_compare">Compare codes</string>
+    <string name="approvals_on">On</string>
+    <string name="approvals_detail">When an AI wants to change something on your computer, this phone can ask you first.</string>
+    <string name="approvals_how">You see exactly what would change, then approve it with your fingerprint or screen lock. The phone makes a second key for this, which works only when you unlock it each time.</string>
+    <string name="approvals_start">Set up approvals</string>
+    <string name="approvals_no_lock">Android could not make the key. Set a screen lock on this phone, then try again.</string>
+    <string name="approvals_code">Approval code</string>
+    <string name="approvals_offered">Confirm this phone on your hub only if the hub shows this same code. Remote access has to be on. This page changes within a minute after you confirm.</string>
+    <string name="approvals_confirmed">Your hub has confirmed this code. Changes that wait for you appear on the Access page.</string>
+    <string name="approvals_end">Stop approving on this phone</string>
+    <plurals name="change_waits">
+        <item quantity="one">A change waits</item>
+        <item quantity="other">%1$d changes wait</item>
+    </plurals>
+    <string name="change_waits_line">Open to see what would change.</string>
+    <string name="change_waits_detail">Nothing happens until you decide.</string>
+    <string name="change_look">Look at it</string>
+    <string name="change_loading">One moment</string>
+    <string name="change_loading_detail">Getting the change and checking it.</string>
+    <string name="change_none">Nothing waits</string>
+    <string name="change_none_detail">There is no change for you to decide.</string>
+    <string name="change_again">Try again</string>
+    <string name="change_close">Back to Access</string>
+    <string name="change_next">Next change</string>
+    <string name="change_unreachable">Can’t get the change</string>
+    <string name="change_unreachable_hub">Your hub did not answer. Check that your private network is on.</string>
+    <string name="change_unreachable_computer">Your hub works, but the computer with the file does not answer. It may be off.</string>
+    <string name="change_unsafe">Don’t trust this</string>
+    <string name="change_unsafe_altered">The contents don’t match their checksum, so something changed them on the way. You can’t approve this here.</string>
+    <string name="change_unsafe_unknown">This phone does not understand the request completely, so you can’t approve it here. The app may need an update.</string>
+    <string name="change_refused">Not accepted</string>
+    <string name="change_unsure">Not sure it arrived</string>
+    <string name="change_unsure_detail">The answer about %1$s got lost. Try again to see whether it still waits.</string>
+    <string name="change_key_lost">Set up approvals again</string>
+    <string name="change_key_lost_detail">The key on this phone no longer works. That happens when the screen lock is removed.</string>
+    <string name="change_done">Done</string>
+    <string name="change_done_detail">The change to %1$s was made. An undo copy is kept on the computer.</string>
+    <string name="change_not_done">Turned down</string>
+    <string name="change_not_done_detail">Nothing was changed: %1$s stays as it is.</string>
+    <string name="change_asked_at">Asked %1$s, %2$s</string>
+    <string name="change_who">%1$s asks to do this on %2$s.</string>
+    <string name="change_ask_edit">Allow this edit?</string>
+    <string name="change_ask_create">Allow this new file?</string>
+    <string name="change_ask_folder">Allow this new folder?</string>
+    <string name="change_ask_move">Allow this move?</string>
+    <string name="change_ask_remove">Allow this removal?</string>
+    <string name="change_moves_to">Moves to</string>
+    <string name="change_program">This new file can be run as a program.</string>
+    <string name="change_removes_file">This removes the file.</string>
+    <string name="change_removes_folder">This removes the folder with everything in it.</string>
+    <string name="change_not_text_edit">This is not text, so it can’t be shown. Size before: %1$s. After: %2$s.</string>
+    <string name="change_not_text_new">This is not text, so it can’t be shown. Size: %1$s.</string>
+    <string name="change_too_large">This change is too long to check on a phone. You can turn it down here, or decide on the computer.</string>
+    <string name="change_checked">This phone checked that these are the exact lines that will change. An undo copy is kept.</string>
+    <string name="change_undo">An undo copy is kept on the computer.</string>
+    <string name="change_no_line_break">No line break at the end</string>
+    <plurals name="change_same_lines">
+        <item quantity="one">%1$d line stays the same</item>
+        <item quantity="other">%1$d lines stay the same</item>
+    </plurals>
+    <plurals name="change_more">
+        <item quantity="one">%1$d more change waits after this one.</item>
+        <item quantity="other">%1$d more changes wait after this one.</item>
+    </plurals>
+    <string name="change_allow">Approve</string>
+    <string name="change_allow_first">Approve…</string>
+    <string name="change_allow_sure">Yes, I am sure</string>
+    <string name="change_refuse">Don’t allow</string>
+    <string name="change_refuse_title">Turn this change down</string>
+    <string name="change_later">Decide later</string>
 
     <!-- Setup -->
     <string name="guide_step">Step %1$d of %2$d</string>
@@ -115,7 +190,7 @@
     <string name="reading_percent">%1$d%%</string>
     <string name="battery_charging">Charging</string>
     <string name="battery_not_charging">Not charging</string>
-    <string name="storage_free">%1$s free</string>
+    <string name="storage_used">%1$s used</string>
     <string name="storage_of">of %1$s</string>
     <string name="device_android">Android %1$s</string>
     <string name="device_model">Model</string>

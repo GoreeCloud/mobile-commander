@@ -1,8 +1,8 @@
 # Implemented features
 
-**Internal revision:** rev.17
+**Internal revision:** rev.18
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-24T13:30:35+00:00
+**Last edited:** 2026-12-24T19:00:00+00:00
 **Status:** Development candidate; no release
 
 Development candidate: pure local diagnostic policy for three enumerated read-only capabilities; immutable grant scope, explicit device/principal binding, half-open expiry interval, revocation and local stop. Local deterministic JVM tests cover positive and denial cases. The pure core itself performs no diagnostic collection, network, authentication, grant storage, replay defense or live integration. No release or physical-device evidence. Maintain exact revision, platform, test and deployment evidence when available. Stable Release Readiness: not assessable.
@@ -37,6 +37,7 @@ These tests simulate Android. The Android emulator workflow adds the real file p
 
 - **Screenshot choices:** block, allow until leaving, or always allow, plus the recent apps picture on Android 13 or later. Blocked by default. A stored choice that cannot be read counts as blocked, and a temporary one is never stored.
 - **Read-only remote access:** pairing with a private hub, per-detail choices, a visible notification with a stop button, a one-hour limit, and Mesh tools. The app now asks for Internet, foreground service and notification permissions. Emulators use a real hub; see [Remote access](REMOTE%20ACCESS.md).
+- **Approving changes:** tested with real signatures against GoreeCloud Commander 0.6.0 and on simulated Android 11, 16 and 17. The real fingerprint prompt has not been tested; see [Approving changes](APPROVALS.md).
 
 ## Since 0.1.0-dev.7
 

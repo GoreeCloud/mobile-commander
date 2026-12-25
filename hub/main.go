@@ -5,6 +5,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -15,7 +16,7 @@ import (
 	"time"
 )
 
-const hubVersion = "0.1.0-dev.6"
+const hubVersion = "0.1.0-dev.8"
 
 const usage = `usage: mc-hub COMMAND FOLDER ...
 
@@ -26,6 +27,9 @@ const usage = `usage: mc-hub COMMAND FOLDER ...
   allow FOLDER CHECK-CODE NAME approve the phone that shows this check code
   phones FOLDER                show approved phones
   remove FOLDER NAME           withdraw approval at once
+  offers FOLDER                show approval keys that phones offered, by code
+  approver FOLDER NAME CODE    let this phone decide changes, and print its key for Commander's policy
+  no-approver FOLDER NAME      stop this phone from deciding changes, at once
   read FOLDER NAME WHAT        ask a phone: battery, storage, device or background
   mcp FOLDER                   read-only tools for GoreeCloud Mesh
 
@@ -40,7 +44,8 @@ func main() {
 }
 
 func run(args []string) error {
-	want := map[string]int{"create": 3, "serve": 2, "code": 2, "waiting": 2, "allow": 4, "phones": 2, "remove": 3, "read": 4, "mcp": 2}
+	want := map[string]int{"create": 3, "serve": 2, "code": 2, "waiting": 2, "allow": 4, "phones": 2, "remove": 3, "read": 4, "mcp": 2,
+		"offers": 2, "approver": 4, "no-approver": 3}
 	if len(args) == 0 || want[args[0]] != len(args) {
 		return errors.New(usage)
 	}
@@ -90,6 +95,12 @@ func run(args []string) error {
 		return show(order{Do: "status"})
 	case "remove":
 		return s.remove(args[2])
+	case "offers":
+		return show(order{Do: "offers"})
+	case "approver":
+		return show(order{Do: "approver", Phone: args[2], Code: strings.ToUpper(args[3])})
+	case "no-approver":
+		return s.approver(args[2], "")
 	case "read":
 		return show(order{Do: "read", Phone: args[2], What: args[3]})
 	}
@@ -98,6 +109,10 @@ func run(args []string) error {
 
 func serve(s *Store) error {
 	h := newHub(s)
+	var err error
+	if h.commander, err = s.commander(); err != nil {
+		return err
+	}
 	conf, err := h.tls()
 	if err != nil {
 		return err
@@ -124,6 +139,7 @@ func serve(s *Store) error {
 	}
 	srv := &http.Server{Handler: h, TLSConfig: conf, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 20 * time.Second,
 		WriteTimeout: h.poll + 20*time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 8 << 10}
+	go h.watch(context.Background(), 5*time.Second)
 	fail := make(chan error, 2)
 	go func() { fail <- h.serveLocal(local) }()
 	go func() { fail <- srv.ServeTLS(l, "", "") }()

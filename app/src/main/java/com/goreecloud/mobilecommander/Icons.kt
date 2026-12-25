@@ -24,6 +24,8 @@ internal object Icons {
     val device = icon("device", box(6.5f, 2.5f, 11f, 19f, 3f) + "M10.5 18h3")
     val limits = icon("limits", "M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z")
     val timer = icon("timer", ring(12f, 13f, 8f) + "M12 9v4l2.5 2M9.5 2.5h5")
+    val approve = icon("approve", "M6 17c1-2 1-3.5 1-5a5 5 0 0 1 10 0c0 1 0 2-0.2 3M12 12c0 4-1 6.5-2.5 9M15.5 18c-0.3 1-0.6 2-1 3M4 13c0.3-6 3.5-9 8-9 4 0 7 2.5 8 7")
+    val more = icon("more", "M5 9l7 7 7-7")
     val next = icon("next", "M9 5l7 7-7 7")
     val back = icon("back", "M20 12H4M11 5l-7 7 7 7")
     val leaves = icon("leaves", "M8 16L18 6M10 6h8v8")

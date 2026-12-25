@@ -32,6 +32,9 @@ type Phone struct {
 	Name  string `json:"name"`
 	Key   string `json:"key"`
 	Added string `json:"added"`
+	// ApprovalKey is the public key, in hexadecimal, with which this phone signs decisions about
+	// waiting changes. Empty means that it may not see or decide them.
+	ApprovalKey string `json:"approval_key,omitempty"`
 }
 
 var phoneName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -172,7 +175,22 @@ func (s *Store) approve(name, key string) error {
 			return errors.New("that name or phone is already approved; remove it first")
 		}
 	}
-	return s.save(append(list, Phone{name, key, time.Now().UTC().Format(time.RFC3339)}))
+	return s.save(append(list, Phone{Name: name, Key: key, Added: time.Now().UTC().Format(time.RFC3339)}))
+}
+
+// approver sets the approval key of an approved phone. An empty key ends that right at once.
+func (s *Store) approver(name, key string) error {
+	list, err := s.phones()
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		if list[i].Name == name {
+			list[i].ApprovalKey = key
+			return s.save(list)
+		}
+	}
+	return errors.New("no phone has that name")
 }
 
 func (s *Store) remove(name string) error {

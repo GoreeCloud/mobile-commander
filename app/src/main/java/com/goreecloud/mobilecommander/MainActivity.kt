@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 /** Every screen after setup. Those with a [parent] are reached from it and have a Back button. */
 internal enum class Place(val parent: Place? = null) {
     ACCESS, INSPECT, SETTINGS,
-    STAYS_ON(ACCESS), FILE(INSPECT), SCREENSHOTS(SETTINGS), HUB(SETTINGS), REPORT(SETTINGS)
+    STAYS_ON(ACCESS), CHANGE(ACCESS), APPROVALS(ACCESS), FILE(INSPECT), SCREENSHOTS(SETTINGS), HUB(SETTINGS), REPORT(SETTINGS)
 }
 
 class MainActivity : ComponentActivity() {
@@ -73,6 +73,16 @@ class MainActivity : ComponentActivity() {
         place = next
     }
 
+    /** The notification about a waiting change opens its page. That page only shows; it decides nothing by itself. */
+    private fun openFrom(intent: Intent?) {
+        if (intent?.action == OPEN_CHANGE && remote.approvals.setup == Approvals.Setup.CONFIRMED) open(Place.CHANGE)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFrom(intent)
+    }
+
     private fun saveGuidance(next: GuidanceProgress) {
         guidancePreferences.edit {
             putInt("setup_step", next.step)
@@ -98,6 +108,7 @@ class MainActivity : ComponentActivity() {
         screenPrivacy = ScreenPrivacy(this, getSharedPreferences("screen_privacy_v1", MODE_PRIVATE),
             restored = ScreenshotMode.UNTIL_LEAVING.takeIf { savedInstanceState?.getBoolean(TEMPORARY_SCREENSHOTS) == true })
         savedInstanceState?.getString(PLACE)?.let { name -> place = Place.entries.find { it.name == name } ?: Place.ACCESS }
+        if (savedInstanceState == null) openFrom(intent)
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false // each page draws its own calm edge there
         guidancePreferences = getSharedPreferences("local_guidance_v1", MODE_PRIVATE)
@@ -148,6 +159,8 @@ class MainActivity : ComponentActivity() {
         when (place) {
             Place.ACCESS -> AccessScreen(::open)
             Place.STAYS_ON -> StaysOnScreen(back)
+            Place.CHANGE -> ChangeScreen(back)
+            Place.APPROVALS -> ApprovalSetupScreen(back)
             Place.INSPECT -> if (results.isEmpty()) InspectScreen(selected, { capability, on ->
                     selected = if (on) selected + capability else selected - capability
                     notice = null
@@ -292,6 +305,7 @@ class MainActivity : ComponentActivity() {
     } catch (_: ActivityNotFoundException) { false }
 
     companion object {
+        const val OPEN_CHANGE = "com.goreecloud.mobilecommander.OPEN_CHANGE"
         private const val PLACE = "place"
         private const val TEMPORARY_SCREENSHOTS = "temporary_screenshots"
         private const val PICKER_SETTLE_MILLIS = 1_000L

@@ -31,6 +31,13 @@ internal class RemoteChoices(context: Context) {
         get() = preferences.all["unlimited"] == true
         set(value) = preferences.edit { putBoolean("unlimited", value) }
 
+    /** Whether this phone may decide changes. The hub and Commander each keep their own record of it. */
+    var approvals: Approvals.Setup
+        get() = Approvals.Setup.entries.find { it.name == preferences.all["approvals"] } ?: Approvals.Setup.OFF
+        set(value) = preferences.edit { putString("approvals", value.name) }
+    /** With neither, a connection would have no purpose. */
+    val useful get() = allowed.isNotEmpty() || approvals != Approvals.Setup.OFF
+
     fun forget() = preferences.edit { clear() }
 }
 
@@ -65,6 +72,7 @@ internal class RemoteAccess(private val app: Context) {
         internal set
     var keys: RemoteKeys = AndroidRemoteKeys()
         internal set
+    val approvals = Approvals(app)
     internal var runtime: Runtime? = null
     internal var pending: AgentLifecycle.Attempt? = null
         private set
@@ -83,7 +91,7 @@ internal class RemoteAccess(private val app: Context) {
                 Requirement.LOCAL_STOP_VERIFIED to Fact.YES, // the app and the notification both stop it
                 Requirement.TRUSTED_PEER_ENROLLED to fact(RemoteChoices(app).hub != null && keys.publicKey() != null),
                 // Only what is known before the first call: something to connect with.
-                Requirement.TRANSPORT_QUALIFIED to fact(RemoteChoices(app).allowed.isNotEmpty())))
+                Requirement.TRANSPORT_QUALIFIED to fact(RemoteChoices(app).useful)))
         }
 
         override fun dispatchStart(attempt: AgentLifecycle.Attempt) {
@@ -97,6 +105,7 @@ internal class RemoteAccess(private val app: Context) {
             val starting = pending != null && runtime == null
             pending = null
             runtime?.finish()
+            approvals.told(0)
             if (!starting) app.stopService(Intent(app, RemoteAccessService::class.java))
         }
     }
@@ -147,6 +156,7 @@ internal class RemoteAccess(private val app: Context) {
 
     fun pair(hub: RemoteHub): Boolean = try {
         stop()
+        approvals.end()
         keys.create()
         RemoteChoices(app).apply { forget(); this.hub = hub }
         end = End.NONE
@@ -155,6 +165,7 @@ internal class RemoteAccess(private val app: Context) {
 
     fun unpair() {
         stop()
+        approvals.end()
         RemoteChoices(app).forget()
         try { keys.delete() } catch (_: Exception) { } // without the saved hub the key has no use
         end = End.NONE

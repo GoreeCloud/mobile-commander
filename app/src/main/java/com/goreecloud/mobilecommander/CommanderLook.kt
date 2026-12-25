@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
+import kotlinx.coroutines.launch
 import com.goreecloud.ui.material3.GoreeExpressiveTypography
 
 /*
@@ -214,7 +215,8 @@ internal fun Page(content: @Composable ColumnScope.() -> Unit) {
     val canvas = MaterialTheme.colorScheme.background
     val band = remember { mutableStateOf(Color.Transparent) }
     Box(Modifier.fillMaxSize().imePadding()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             CompositionLocalProvider(LocalBand provides band) { content() }
             Spacer(Modifier.navigationBarsPadding().height(if (largeText) 128.dp else 96.dp))
         }
@@ -223,6 +225,16 @@ internal fun Page(content: @Composable ColumnScope.() -> Unit) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             Spacer(Modifier.fillMaxWidth().height(48.dp).background(Brush.verticalGradient(listOf(canvas.copy(alpha = 0f), canvas))))
             Spacer(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(canvas))
+        }
+        // Says that there is more to see, because the floating bar can cover the start of it.
+        val hidden = with(LocalDensity.current) { 40.dp.roundToPx() }
+        val more by remember(scroll, hidden) { derivedStateOf { scroll.maxValue != Int.MAX_VALUE && scroll.maxValue - scroll.value > hidden } }
+        if (more) {
+            val scope = rememberCoroutineScope()
+            FilledTonalIconButton({ scope.launch { scroll.scrollTo(scroll.value + scroll.viewportSize * 2 / 3) } },
+                Modifier.align(Alignment.BottomEnd).windowInsetsPadding(sides).navigationBarsPadding().padding(end = 12.dp, bottom = 82.dp).size(48.dp)) {
+                Icon(Icons.more, stringResource(R.string.show_more))
+            }
         }
     }
 }
