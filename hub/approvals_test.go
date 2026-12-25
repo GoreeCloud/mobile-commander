@@ -70,7 +70,12 @@ func fakeCommander(dir string) {
 			for _, n := range strings.Fields(string(names)) {
 				list = append(list, object{"change": n, "path": "secret plan.txt"})
 			}
-			say(object{"device": "Test computer", "proposals": list}, false)
+			running := []object{}
+			names, _ = os.ReadFile(filepath.Join(dir, "running"))
+			for _, n := range strings.Fields(string(names)) {
+				running = append(running, object{"change": n})
+			}
+			say(object{"device": "Test computer", "proposals": list, "running": running}, false)
 		default:
 			say(object{"tool": q.Params.Name, "got": q.Params.Arguments}, false)
 		}
@@ -348,19 +353,19 @@ func TestApprovalKeyNeedsTheOwner(t *testing.T) {
 
 func TestCommanderFileMustBePrivate(t *testing.T) {
 	h, _, _ := start(t)
-	if c, _, err := h.store.desks(); c != nil || err != nil {
+	if c, _, _, err := h.store.desks(); c != nil || err != nil {
 		t.Fatal(c, err)
 	}
 	file := h.store.path(commanderFile)
 	for text, ok := range map[string]bool{`{"command":["/bin/true","x"]}`: true, `{"command":["true"]}`: false, `{"command":[]}`: false, `x`: false} {
 		os.WriteFile(file, []byte(text), 0o600)
-		if c, _, err := h.store.desks(); (err == nil && c != nil) != ok {
+		if c, _, _, err := h.store.desks(); (err == nil && c != nil) != ok {
 			t.Fatal(text, err)
 		}
 	}
 	os.WriteFile(file, []byte(`{"command":["/bin/true"]}`), 0o600)
 	os.Chmod(file, 0o644)
-	if _, _, err := h.store.desks(); err == nil {
+	if _, _, _, err := h.store.desks(); err == nil {
 		t.Fatal("a file that others can read was accepted")
 	}
 }

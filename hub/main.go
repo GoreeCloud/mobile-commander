@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const hubVersion = "0.1.0-dev.11"
+const hubVersion = "0.1.0-dev.12"
 
 const usage = `usage: mc-hub COMMAND FOLDER ...
 
@@ -110,7 +110,7 @@ func run(args []string) error {
 func serve(s *Store) error {
 	h := newHub(s)
 	var err error
-	if h.commander, h.merges, err = s.desks(); err != nil {
+	if h.commander, h.merges, h.commands, err = s.desks(); err != nil {
 		return err
 	}
 	conf, err := h.tls()

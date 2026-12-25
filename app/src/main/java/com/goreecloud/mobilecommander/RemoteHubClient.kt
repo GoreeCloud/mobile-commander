@@ -2,6 +2,7 @@ package com.goreecloud.mobilecommander
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -76,7 +77,7 @@ internal class RemoteHubClient(private val address: String, private val sockets:
     override fun hello() { call("GET", "/v1/hello", null) }
 
     override fun next(known: String?): HubConnection.Message? =
-        call("GET", if (known == null) "/v1/next" else "/v1/next?waiting=$known&merges=1", null)?.let {
+        call("GET", if (known == null) "/v1/next" else "/v1/next?waiting=$known&merges=1&commands=1", null)?.let {
             read(it) {
                 if (has("waiting")) HubConnection.Changes(getString("waiting").also(::plain), getInt("count").coerceIn(0, 100))
                 else HubConnection.Question(getString("id"), getString("read"))
@@ -86,9 +87,10 @@ internal class RemoteHubClient(private val address: String, private val sockets:
     override fun offer(key: String): Boolean =
         call("POST", "/v1/approval-key", JSONObject().put("key", key))?.let { read(it) { getBoolean("confirmed") } } ?: false
 
-    override fun changes(): ApprovalHub.Waiting = read(ask("/v1/changes?merges=1")) {
-        val names = getJSONArray("changes")
-        ApprovalHub.Waiting(visible(getString("device")).take(64), (0 until names.length()).map { names.getString(it).also(::plain) }, optBoolean("deny_keys"), optBoolean("partial"))
+    override fun changes(): ApprovalHub.Waiting = read(ask("/v1/changes?merges=1&commands=1")) {
+        fun names(of: JSONArray?) = (0 until (of?.length() ?: 0)).map { of!!.getString(it).also(::plain) }
+        ApprovalHub.Waiting(visible(getString("device")).take(64), names(getJSONArray("changes")), optBoolean("deny_keys"), optBoolean("partial"),
+            names(optJSONArray("running")))
     }
 
     override fun statement(change: String) = read(ask("/v1/changes/${plain(change)}")) { ApprovalHub.Statement(getString("statement"), optBoolean("deny_keys")) }
@@ -111,6 +113,12 @@ internal class RemoteHubClient(private val address: String, private val sockets:
         val problems = getJSONArray("problems")
         ApprovalHub.Now(getBoolean("ready"), getBoolean("moved"), MergeTest.list(getJSONArray("tests")) ?: throw IOException("unknown test"),
             (0 until problems.length()).map { visible(problems.getString(it)).take(300) })
+    }
+
+    override fun outcome(change: String): CommandOutcome = read(ask("/v1/changes/${plain(change)}/outcome")) {
+        fun number(key: String) = if (isNull(key)) null else getInt(key)
+        CommandOutcome(getString("state"), number("exit_code"), number("seconds"), if (isNull("note")) null else getString("note").take(300),
+            getString("ending"), getBoolean("cut"))
     }
 
     override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?): Boolean? {

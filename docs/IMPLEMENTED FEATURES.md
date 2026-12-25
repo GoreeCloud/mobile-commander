@@ -55,3 +55,4 @@ Tested on simulated Android 11, 16 and 17. The emulator checks compare nothing b
 ## Since 0.1.0-dev.10
 
 - **Approving merges:** a pull request with its tests and every changed line, in the look the founder approved on December 25, 2026. Nothing offers merges to a phone until the owner sets up the merge program. See [Approving merges](MERGES.md).
+- **Approving commands:** one exact command with what it can do, a way to stop it, and how it went, in the look the founder approved on December 25, 2026. Nothing offers commands to a phone until the owner sets up the program that runs them. See [Approving commands](COMMANDS.md).

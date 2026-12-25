@@ -131,3 +131,11 @@ Rollback: revert the pull request. No stored data changed.
 - A merge that changes the tests, or holds something that can't be shown, names it and asks twice. One that is not ready or moved on can't be approved.
 - A request from today says **Asked today** with the time.
 - This needs a hub that knows merges and the program gc-merge. Without them nothing changes.
+
+## 0.1.0-dev.12, December 25, 2026
+
+- **Approve one exact command.** The page and the popup show every word of it, where it starts, what it can do and the AI's reason. Approving takes the fingerprint or the screen lock.
+- A command that is unusual, long or not on the owner's list gets **Look first** in the popup, and the page asks twice.
+- While it runs, **Stop it** ends it with one tap. The phone says how it went and shows the end of what it wrote.
+- The hub learned a third kind of request. A phone hears only about the kinds that its version of the app can show.
+- This needs a hub that knows commands and the program gc-run. Without them nothing changes.
