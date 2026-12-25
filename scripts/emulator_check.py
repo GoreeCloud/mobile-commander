@@ -36,10 +36,11 @@ def require(value, name):
     passed(name)
 
 
-def nodes():
+def nodes(everything=False):
+    """What the front window describes, or with `everything` what all windows describe."""
     for _ in range(8):
         adb("shell", "rm", "-f", "/sdcard/ui.xml")
-        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", ok=False)
+        adb("shell", "uiautomator", "dump", *(["--windows"] if everything else []), "/sdcard/ui.xml", ok=False)
         raw = adb("exec-out", "cat", "/sdcard/ui.xml", binary=True, ok=False)
         if raw.startswith(b"<?xml"):
             return list(ET.fromstring(raw).iter("node"))
