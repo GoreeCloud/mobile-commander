@@ -28,7 +28,8 @@ internal class CommandRuns(private val app: Context, private val approvals: Appr
         val change = run.request.change
         val known = change in running
         running[change] = run
-        if (approvals.page === run && watched()) approvals.popup.quiet(change) else approvals.popup.runs(run)
+        // Its own page says it already. Android's prompt may still be closing, so the page may not have the focus yet.
+        if (approvals.page === run) approvals.popup.quiet(change) else approvals.popup.runs(run)
         if (!known) look(change, turn, 0)
     }
 

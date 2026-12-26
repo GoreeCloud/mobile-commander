@@ -144,7 +144,9 @@ class MainActivity : ComponentActivity() {
                         // From another main screen, Back returns to the first one, as people expect on Android.
                         BackHandler(place != Place.ACCESS) { open(place.parent ?: Place.ACCESS) }
                         Box(Modifier.fillMaxSize()) {
-                            key(place, results.isEmpty()) { Screen(diagnostics, version, environment) }
+                            CompositionLocalProvider(LocalBar provides (place.parent == null)) {
+                                key(place, results.isEmpty()) { Screen(diagnostics, version, environment) }
+                            }
                             if (place.parent == null) FloatingBar(place, ::open, Modifier.align(Alignment.BottomCenter))
                         }
                     }
