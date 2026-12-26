@@ -25,6 +25,7 @@ func (r *rig) withMerges() *rig {
 	desk := newCommander([]string{exe, "fake-commander", other.dir})
 	desk.limit, r.h.merges = time.Second, desk
 	r.t.Cleanup(func() {
+		desk.turn <- struct{}{} // a watcher may still be finishing its last look
 		if desk.run != nil {
 			desk.run.end()
 		}

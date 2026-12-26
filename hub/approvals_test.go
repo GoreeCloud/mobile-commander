@@ -111,6 +111,7 @@ func newRig(t *testing.T, approver bool) *rig {
 	h.commander = newCommander([]string{exe, "fake-commander", r.dir})
 	h.commander.limit = time.Second
 	t.Cleanup(func() {
+		h.commander.turn <- struct{}{} // a watcher may still be finishing its last look
 		if h.commander.run != nil {
 			h.commander.run.end()
 		}

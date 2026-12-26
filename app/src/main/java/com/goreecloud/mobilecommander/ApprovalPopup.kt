@@ -164,7 +164,7 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
         val note = base().setSmallIcon(R.drawable.popup_running).setContentTitle(app.getString(if (run.stopping) R.string.command_stopping else R.string.command_running))
             .setContentText(name).setContentIntent(look()).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(base().setSmallIcon(R.drawable.popup_running).setContentTitle(app.getString(R.string.command_running)).build())
-            .setShowWhen(true).setWhen(run.sinceMillis).setUsesChronometer(true)
+            .setShowWhen(true).setWhen(run.sinceMillis)
         if (!run.stopping) note.addAction(denyButton(run, token, R.string.command_stop))
         channel()
         manager.notify(run.request.change, RUN, note.build())
