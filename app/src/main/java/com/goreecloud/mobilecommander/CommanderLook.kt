@@ -234,11 +234,11 @@ internal fun Page(content: @Composable ColumnScope.() -> Unit) {
         val scroll = rememberScrollState()
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             CompositionLocalProvider(LocalBand provides band) { content() }
-            Spacer(Modifier.navigationBarsPadding().height(if (!bar) 24.dp else if (largeText) 128.dp else 96.dp))
+            Spacer(Modifier.navigationBarsPadding().height(if (!bar) 64.dp else if (largeText) 128.dp else 96.dp))
         }
         Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(band.value))
         // Says that there is more to see, because the floating bar can cover the start of it.
-        val hidden = with(LocalDensity.current) { (if (bar) 40.dp else 25.dp).roundToPx() }
+        val hidden = with(LocalDensity.current) { (if (bar) 40.dp else 64.dp).roundToPx() }
         val more by remember(scroll, hidden) { derivedStateOf { scroll.maxValue != Int.MAX_VALUE && scroll.maxValue - scroll.value > hidden } }
         // What scrolls under the floating bar and Android's own buttons fades out instead of showing through.
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
