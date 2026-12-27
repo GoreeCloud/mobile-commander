@@ -64,8 +64,9 @@ type Hub struct {
 	strangers       map[string]time.Time
 	commander       *Commander        // nil while approvals are off
 	merges          *Commander        // nil while the owner has not set up merges
+	commands        *Commander        // nil while the owner has not set up commands
 	offers          map[string]string // approval keys that wait for the owner, by phone name
-	news            [2]news           // for phones that know only changes to files, and for those that also know merges
+	news            [3]news           // one for each of the things a phone can know
 	changed         chan struct{}     // closed when news changes
 	look            chan struct{}     // asks watch to look now instead of at its next turn
 }
@@ -73,7 +74,7 @@ type Hub struct {
 func newHub(s *Store) *Hub {
 	return &Hub{store: s, poll: 40 * time.Second, hand: 4 * time.Second, ans: 15 * time.Second,
 		links: map[string]*link{}, asked: map[string]*question{}, strangers: map[string]time.Time{},
-		offers: map[string]string{}, news: [2]news{{Tag: "none"}, {Tag: "none"}}, changed: make(chan struct{}), look: make(chan struct{}, 1)}
+		offers: map[string]string{}, news: [3]news{{Tag: "none"}, {Tag: "none"}, {Tag: "none"}}, changed: make(chan struct{}), look: make(chan struct{}, 1)}
 }
 
 func (h *Hub) tls() (*tls.Config, error) {
@@ -165,7 +166,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		known, wants := r.URL.Query()["waiting"]
 		wants = wants && p.ApprovalKey != "" && h.commander != nil
 		for {
-			n, changed := h.latest(knowsMerges(r))
+			n, changed := h.latest(knows(r))
 			if !wants {
 				changed = nil
 			} else if n.Tag != known[0] {

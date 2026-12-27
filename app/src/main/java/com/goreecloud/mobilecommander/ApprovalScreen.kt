@@ -69,8 +69,10 @@ internal fun ChangeScreen(back: () -> Unit) {
     val activity = LocalActivity.current
     DisposableEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) activity?.window?.setHideOverlayWindows(true)
+        approvals.runs.watched = { activity?.hasWindowFocus() == true }
         approvals.open()
         onDispose {
+            approvals.runs.watched = { false }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) activity?.window?.setHideOverlayWindows(false)
             approvals.close(redrawn = activity?.isChangingConfigurations == true)
         }
@@ -83,6 +85,13 @@ internal fun ChangeScreen(back: () -> Unit) {
         is ApprovalPage.Merge -> key(page) { MergeScreen(page, approvals.busy, back) { title, decision ->
             activity?.let { approvals.decide(it, title, page, decision) }
         } }
+        is ApprovalPage.Command -> key(page) { CommandScreen(page, approvals.busy, back) { title, decision ->
+            activity?.let { approvals.decide(it, title, page, decision) }
+        } }
+        is ApprovalPage.Running -> RunningScreen(page, approvals.busy, back) { title, decision ->
+            activity?.let { approvals.decide(it, title, page, decision) }
+        }
+        is ApprovalPage.Ran -> RanScreen(page, back) { approvals.load() }
         is ApprovalPage.Moved -> MovedScreen(page, approvals.busy, back) { title, decision ->
             activity?.let { approvals.decide(it, title, page, decision) }
         }
@@ -102,7 +111,11 @@ internal fun ChangeScreen(back: () -> Unit) {
             val allowed = page.decision == Decision.APPLY
             Message(Good, if (allowed) Art.ANSWERED else Art.REFUSED,
                 stringResource(if (allowed) R.string.change_done else R.string.change_not_done),
-                stringResource(if (allowed) R.string.change_done_detail else if (page.merge) R.string.merge_not_done_detail else R.string.change_not_done_detail, visible(page.name)), back,
+                stringResource(if (allowed) R.string.change_done_detail else when (page.kind) {
+                    ApprovalPage.Kind.CHANGE -> R.string.change_not_done_detail
+                    ApprovalPage.Kind.MERGE -> R.string.merge_not_done_detail
+                    ApprovalPage.Kind.COMMAND -> R.string.command_not_done_detail
+                }, visible(page.name)), back,
                 if (page.more) stringResource(R.string.change_next) else null) { approvals.load() }
         }
     }
@@ -124,7 +137,7 @@ internal fun question(action: Action) = when (action) {
 
 /** The colored top of a page with something to decide: when it was asked, the question, and who asks. */
 @Composable
-internal fun AskField(asked: Instant, title: String, detail: String) {
+internal fun AskField(asked: Instant, title: String, detail: String, arrows: Boolean = false) {
     val context = LocalContext.current
     val time = DateFormat.getTimeFormat(context).format(Date.from(asked))
     StatusIcons(NeedsYou.ground)
@@ -133,7 +146,10 @@ internal fun AskField(asked: Instant, title: String, detail: String) {
         Text(if (DateUtils.isToday(asked.toEpochMilli())) stringResource(R.string.change_asked_today, time)
             else stringResource(R.string.change_asked_at, DateFormat.getMediumDateFormat(context).format(Date.from(asked)), time),
             color = NeedsYou.text, style = MaterialTheme.typography.titleMedium)
-        Text(title, Modifier.padding(top = 8.dp).semantics { heading() }, color = NeedsYou.text, style = MaterialTheme.typography.displaySmallEmphasized)
+        Row(Modifier.padding(top = 8.dp)) {
+            Text(title, Modifier.weight(1f).semantics { heading() }, color = NeedsYou.text, style = MaterialTheme.typography.displaySmallEmphasized)
+            if (arrows && !largeText) Arrows(Modifier.padding(start = 8.dp))
+        }
         Text(detail, Modifier.padding(top = 6.dp), color = NeedsYou.soft, style = MaterialTheme.typography.bodyLarge)
     }
 }

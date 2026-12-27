@@ -162,6 +162,7 @@ internal class RemoteAccessService : Service(), RemoteAccess.Runtime {
         watching = false
         remote.blocked = false
         remote.approvals.popup.run { listen(false); clear() }
+        remote.approvals.runs.clear()
         grant?.stop()
         worker?.interrupt()
         // Closing a socket is network work, which Android forbids on the main thread.

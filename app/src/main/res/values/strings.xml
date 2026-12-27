@@ -165,6 +165,46 @@
     <string name="merge_only_seen">Your approval counted only for the version you saw. It can’t be used for the new one.</string>
     <string name="merge_waits_now">See what waits now</string>
     <string name="merge_not_done_detail">Nothing was merged: %1$s stays as it is.</string>
+    <string name="command_ask">Run this?</string>
+    <string name="command_who">%1$s asks to run one command on your %2$s.</string>
+    <string name="command_prompt">Run this command</string>
+    <string name="command_refuse_title">Turn this command down</string>
+    <string name="command_starts_in">Starts in</string>
+    <string name="command_can">It can</string>
+    <string name="command_affects">It affects</string>
+    <string name="command_undo">Undo</string>
+    <string name="command_reason">%1$s’s reason, not checked</string>
+    <string name="command_care">Read every word before you decide. This can do more than usual.</string>
+    <string name="command_sheet_note">It can %1$s. %2$s.</string>
+    <string name="command_not_done_detail">%1$s was not run.</string>
+    <string name="command_running">Running</string>
+    <string name="command_running_since">%1$s, started at %2$s.</string>
+    <string name="command_running_leave">You can leave this page. Your phone tells you when it ends.</string>
+    <string name="command_stop">Stop it</string>
+    <string name="command_stop_ask">Stop this?</string>
+    <string name="command_stop_title">Stop this command</string>
+    <string name="command_stopping">Stopping</string>
+    <string name="command_worked">It worked</string>
+    <plurals name="command_worked_detail">
+        <item quantity="one">%1$s, finished in %2$d second.</item>
+        <item quantity="other">%1$s, finished in %2$d seconds.</item>
+    </plurals>
+    <string name="command_failed">It didn’t work</string>
+    <string name="command_failed_detail">%1$s stopped with error %2$d.</string>
+    <string name="command_stopped">Stopped</string>
+    <string name="command_time_limit">It took too long</string>
+    <string name="command_access_ended">Permission ended</string>
+    <plurals name="command_ended_detail">
+        <item quantity="one">%1$s was ended after %2$d second. What it did until then stays.</item>
+        <item quantity="other">%1$s was ended after %2$d seconds. What it did until then stays.</item>
+    </plurals>
+    <string name="command_unknown">Not sure how it went</string>
+    <string name="command_unknown_detail">The computer that runs %1$s does not answer any more. Look there before you ask for it again.</string>
+    <string name="command_said">What it said at the end</string>
+    <string name="command_said_nothing">It said nothing</string>
+    <string name="command_said_more">There was more before this.</string>
+    <string name="command_said_too">%1$s gets this text too.</string>
+    <string name="command_not_again">Nothing is tried again without you.</string>
     <string name="approvals_quick">Deny with one tap</string>
     <string name="approvals_quick_detail">Turning a change down then needs no fingerprint. Approving always does.</string>
     <string name="popup_waits">Something waits for you</string>
@@ -193,6 +233,13 @@
     <string name="popup_done_edit">%1$s is changed. An undo copy is kept on %2$s.</string>
     <string name="popup_denied">Nothing changed</string>
     <string name="popup_denied_detail">You turned down the change to %1$s.</string>
+    <string name="popup_command">%1$s wants to run a command</string>
+    <string name="popup_command_where">%1$s, on your %2$s</string>
+    <string name="popup_command_note">In %1$s. It can %2$s. %3$s.</string>
+    <string name="popup_command_affects">It affects %1$s.</string>
+    <string name="popup_careful_command">It needs a closer look first.</string>
+    <string name="popup_not_run">Nothing was run</string>
+    <string name="popup_not_run_detail">You turned down: %1$s.</string>
     <string name="popup_unsure">Open the app to see whether %1$s still waits.</string>
 
     <!-- Setup -->

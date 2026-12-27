@@ -5,7 +5,7 @@ throwaway one on this computer, reached through adb, and is deleted afterwards.
 """
 import json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
 
-import merge_check, stand_in_commander, stand_in_merges
+import command_check, merge_check, stand_in_commander, stand_in_commands, stand_in_merges
 
 ADDRESS = "127.0.0.1:8455"
 CODE = re.compile(r"(?:[A-Z2-7]{5}-){4}[A-Z2-7]{5}")
@@ -20,7 +20,7 @@ class Hub:
         self.changes.mkdir()
         conf = pathlib.Path(self.folder) / "commander.json"
         conf.write_text(json.dumps({name: [sys.executable, str(pathlib.Path(program.__file__).resolve()), str(self.changes)]
-                                    for name, program in (("command", stand_in_commander), ("merges", stand_in_merges))}))
+                                    for name, program in (("command", stand_in_commander), ("merges", stand_in_merges), ("commands", stand_in_commands))}))
         conf.chmod(0o600)
 
     def run(self, command, *args, text=None):
@@ -142,8 +142,8 @@ def button(items, ui, label):
     return ui.match(items, label) or ui.match(items, label.upper())
 
 
-def shade(ui, title):
-    """Open Android's list of notifications with this one pulled open, as a person does."""
+def shade(ui, title, need="Deny"):
+    """Open Android's list of notifications with this one pulled open, as a person does. It has the button [need]."""
     at = None
     for again in range(8):
         if not at:
@@ -160,7 +160,9 @@ def shade(ui, title):
             at = ui.match(items, title)
         arrows = [ui.area(n) for n in items if n.get("content-desc") == "Expand" and ui.area(n)]
         mine = min(arrows, key=lambda hit: abs(hit[2] - at[2]), default=None) if at else None
-        if at and button(items, ui, "Deny") and not (mine and abs(mine[2] - at[2]) < ui.HEIGHT * 0.05):
+        if at and need is None:
+            return items
+        if at and button(items, ui, need) and not (mine and abs(mine[2] - at[2]) < ui.HEIGHT * 0.05):
             return items
         if mine:
             ui.adb("shell", "input", "tap", str(mine[1]), str(mine[2]))
@@ -314,10 +316,11 @@ def approvals(ui, hub):
     ui.require(ui.match(ui.nodes(), "Turned down"), "the result stays when Android redraws the page")
     ui.capture("dark-change-refused")
     ui.adb("shell", "cmd", "uimode", "night", "no"); time.sleep(3)
-    stand_in_commander.propose(hub.changes, "e13", "Notes/new.md", None, b"hello\n")
     ui.tap("Back to Access")
     ui.wait("You turned down old.md at ", prefix=True)
     ui.capture("light-last-decision")
+    command_check.check(ui, hub, sys.modules[__name__])
+    stand_in_commander.propose(hub.changes, "e13", "Notes/new.md", None, b"hello\n")
     ui.wait("A change waits", seconds=60)
     ui.capture("light-change-waits")
     ui.tap("Approve changes")

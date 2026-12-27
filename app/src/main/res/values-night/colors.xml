@@ -6,4 +6,6 @@
     <color name="popup_removed">#3B1D17</color>
     <color name="popup_removed_text">#FFB4A3</color>
     <color name="popup_same_text">#A6C0C2</color>
+    <color name="popup_command">#1D383E</color>
+    <color name="popup_command_text">#E6F3F2</color>
 </resources>

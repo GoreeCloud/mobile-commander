@@ -45,5 +45,8 @@ internal object Icons {
     val running = icon("running", ring(12f, 12f, 9f) + "M12 7v5l3 2")
     val skipped = icon("skipped", ring(12f, 12f, 9f) + "M8 12h8")
     val careful = icon("careful", "M12 4L2.8 20h18.4zM12 10v4.5M12 17.4v0.1")
+    val folder = icon("folder", "M3 7.5a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z")
+    val undo = icon("undo", "M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6")
+    val say = icon("say", "M4 5h16v11H11l-4 4v-4H4z")
     val tick = icon("tick", "M5 12.5l4.5 4.5L19 7.5", 3.5f)
 }

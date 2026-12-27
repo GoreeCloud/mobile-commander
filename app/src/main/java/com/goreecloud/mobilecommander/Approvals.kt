@@ -28,7 +28,7 @@ import java.util.concurrent.Executors
 /** What an approver's phone can ask its hub. The hub only carries this; Commander checks every decision. */
 internal interface ApprovalHub {
     /** [denyKeys] says that the hub passes on what a [DenyKey] signed. */
-    class Waiting(val device: String, val changes: List<String>, val denyKeys: Boolean = false, val partial: Boolean = false)
+    class Waiting(val device: String, val changes: List<String>, val denyKeys: Boolean = false, val partial: Boolean = false, val running: List<String> = emptyList())
     /** [denyKeys] says that Commander accepts what a [DenyKey] signed. */
     class Statement(val text: String, val denyKeys: Boolean = false)
     /** Whether a merge could still happen. The hub's word, not signed: it can only keep an approval from being offered. */
@@ -42,6 +42,8 @@ internal interface ApprovalHub {
     /** Null when the contents are larger than [most]. */
     fun contents(change: String, part: String, most: Int): ByteArray?
     fun now(change: String): Now
+    /** How a command goes, or went. */
+    fun outcome(change: String): CommandOutcome
     /** For a merge, whether the main version is now exactly what was tested. Null if nobody could say. */
     fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?): Boolean?
 }
@@ -178,7 +180,18 @@ internal sealed interface ApprovalPage {
         val changed get() = reason.startsWith("It changed")
         val unsure get() = !reason.contains("nothing was merged", ignoreCase = true)
     }
-    class Done(val decision: ChangeRequest.Decision, val name: String, val more: Boolean, val merge: Boolean = false) : ApprovalPage
+    /** One exact command that would run outside the sandbox. */
+    class Command(override val request: CommandRequest, override val more: Int, override val denyKeys: Boolean) : ApprovalPage, Answerable {
+        override val approvable get() = true
+    }
+    /** The owner said yes. To turn it down now means to stop it. */
+    class Running(override val request: CommandRequest, override val denyKeys: Boolean, val sinceMillis: Long, val stopping: Boolean = false) : ApprovalPage, Answerable {
+        override val more get() = 0
+        override val approvable get() = false
+    }
+    class Ran(val request: CommandRequest, val outcome: CommandOutcome, val more: Boolean) : ApprovalPage
+    class Done(val decision: ChangeRequest.Decision, val name: String, val more: Boolean, val kind: Kind = Kind.CHANGE) : ApprovalPage
+    enum class Kind { CHANGE, MERGE, COMMAND }
     /** The answer got lost, so nobody can say from here whether the change was made. */
     class Unsure(val name: String) : ApprovalPage
     class Refused(val reason: String) : ApprovalPage
@@ -204,8 +217,14 @@ internal object ApprovalDesk {
     fun load(hub: ApprovalHub): ApprovalPage {
         val waiting = hub.changes()
         // The oldest first, in the order in which they were asked for.
-        val change = waiting.changes.lastOrNull() ?: if (waiting.partial) throw ApprovalHub.Away() else return ApprovalPage.Empty
+        val change = waiting.changes.lastOrNull() ?: waiting.running.lastOrNull() ?: if (waiting.partial) throw ApprovalHub.Away() else return ApprovalPage.Empty
         val statement = hub.statement(change)
+        if (CommandRequest.isCommand(change)) {
+            val request = CommandRequest.parse(statement.text, change) ?: return ApprovalPage.Unsafe(altered = false)
+            val denyKeys = waiting.denyKeys && statement.denyKeys
+            return if (waiting.changes.isEmpty()) ApprovalPage.Running(request, denyKeys, System.currentTimeMillis())
+                else ApprovalPage.Command(request, waiting.changes.size - 1, denyKeys)
+        }
         if (MergeRequest.isMerge(change)) return merge(hub, waiting, statement)
         val request = ChangeRequest.parse(statement.text, change) ?: return ApprovalPage.Unsafe(altered = false)
         val content = when (request.action) {
@@ -273,6 +292,7 @@ internal class Approvals(private val app: Context) {
     }
 
     val popup = ApprovalPopup(app, this)
+    val runs = CommandRuns(app, this)
 
     var keys: ApprovalKeys = AndroidApprovalKeys()
         internal set
@@ -311,6 +331,7 @@ internal class Approvals(private val app: Context) {
     fun end() {
         endDeny()
         popup.clear()
+        runs.clear()
         try { keys.delete() } catch (_: Exception) { }
         save(Setup.OFF)
         told(0)
@@ -398,7 +419,7 @@ internal class Approvals(private val app: Context) {
 
     /** Turning the phone or changing to dark mode draws the page anew. What it said must not get lost. */
     fun open() {
-        if (redrawn) redrawn = false else load()
+        if (redrawn) redrawn = false else runs.seen()?.let { page = it } ?: load()
     }
 
     fun load() {
@@ -406,6 +427,9 @@ internal class Approvals(private val app: Context) {
         page = ApprovalPage.Loading
         work { hub -> ApprovalDesk.load(hub) }
     }
+
+    /** What a command came to, while its page is open. */
+    fun show(result: ApprovalPage.Ran) { if (!busy && page is ApprovalPage.Running) page = result else popup.ran(result) }
 
     fun close(redrawn: Boolean) {
         this.redrawn = redrawn
@@ -435,6 +459,10 @@ internal class Approvals(private val app: Context) {
                                 remember(if (decision == ChangeRequest.Decision.APPLY) Outcome.APPROVED else Outcome.TURNED_DOWN, name)
                                 popup.answered(shown.request.change)
                             }
+                            is ApprovalPage.Running -> if (decision == ChangeRequest.Decision.APPLY) {
+                                remember(Outcome.APPROVED, name)
+                                popup.answered(shown.request.change)
+                            }
                             is ApprovalPage.Merged -> { remember(Outcome.APPROVED, name); popup.answered(shown.request.change) }
                             is ApprovalPage.NotMerged -> remember(if (next.unsure) Outcome.UNSURE else Outcome.REFUSED, name)
                             is ApprovalPage.Unsure -> remember(Outcome.UNSURE, name)
@@ -449,8 +477,14 @@ internal class Approvals(private val app: Context) {
                             if (merge == null || decision == ChangeRequest.Decision.DISCARD) throw e
                             return@work ApprovalPage.NotMerged(e.reason)
                         }
-                        if (merge != null && decision == ChangeRequest.Decision.APPLY) ApprovalPage.Merged(merge, asTested, System.currentTimeMillis(), shown.more > 0)
-                        else ApprovalPage.Done(decision, shown.request.name, shown.more > 0, merge != null)
+                        val command = shown.request as? CommandRequest
+                        when {
+                            merge != null && decision == ChangeRequest.Decision.APPLY -> ApprovalPage.Merged(merge, asTested, System.currentTimeMillis(), shown.more > 0)
+                            command != null && decision == ChangeRequest.Decision.APPLY -> ApprovalPage.Running(command, shown.denyKeys, System.currentTimeMillis())
+                            shown is ApprovalPage.Running -> ApprovalPage.Running(shown.request, shown.denyKeys, shown.sinceMillis, stopping = true)
+                            else -> ApprovalPage.Done(decision, shown.request.name, shown.more > 0,
+                                if (merge != null) ApprovalPage.Kind.MERGE else if (command != null) ApprovalPage.Kind.COMMAND else ApprovalPage.Kind.CHANGE)
+                        }
                     }
                 }
             }
@@ -471,6 +505,7 @@ internal class Approvals(private val app: Context) {
             main.post {
                 ended(next)
                 if (mine == turn) { busy = false; page = next }
+                if (next is ApprovalPage.Running) runs.follow(next)
             }
         }
     }

@@ -34,7 +34,7 @@ import com.goreecloud.mobilecommander.ChangeRequest.Decision
  * It decides nothing without that prompt, and closes as soon as there is an answer.
  */
 class DecideActivity : ComponentActivity() {
-    private var ready: ApprovalPage.Ready? = null
+    private var ready: Answerable? = null
     private var asked = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,7 +46,10 @@ class DecideActivity : ComponentActivity() {
         val request = remote.approvals.popup.claim(intent.getStringExtra(ApprovalPopup.TOKEN))
         ready = request
         if (request == null) return leave(open = true) // the popup was out of date, so show what waits now
-        setContent { CommanderTheme { Sheet(request, stringResource(question(request.request.action))) } }
+        setContent { CommanderTheme {
+            if (request is ApprovalPage.Ready) Sheet(request, stringResource(question(request.request.action)))
+            else (request.request as? CommandRequest)?.let { CommandSheet(it, running = request is ApprovalPage.Running) }
+        } }
     }
 
     /** Android shows its prompt only for the app in front. */
@@ -62,7 +65,11 @@ class DecideActivity : ComponentActivity() {
         val approvals = remote.approvals
         val yes = intent.action == ApprovalPopup.APPROVE
         val once = !yes && request.denyKeys
-        val title = getString(if (yes) prompt(request.request.action) else R.string.change_refuse_title)
+        val title = getString(when {
+            request is ApprovalPage.Ready -> if (yes) prompt(request.request.action) else R.string.change_refuse_title
+            yes -> R.string.command_prompt
+            else -> if (request is ApprovalPage.Running) R.string.command_stop_title else R.string.command_refuse_title
+        })
         approvals.answer(this, request, if (yes) Decision.APPLY else Decision.DISCARD, title,
             if (once) getString(R.string.popup_deny_once) else visible(request.request.name)) { reply ->
             when (reply) {
@@ -86,10 +93,37 @@ class DecideActivity : ComponentActivity() {
     }
 }
 
-/** The popup, grown into the page it stands for. Android's prompt covers the lower part. */
 @Composable
 private fun Sheet(page: ApprovalPage.Ready, title: String) {
     val request = page.request
+    Sheet(title, stringResource(R.string.change_who, visible(request.client), page.device)) {
+        Body {
+            Text(visible(request.name), Modifier.padding(top = 16.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            Note(visible(listOf(request.grant, request.place).filter(String::isNotEmpty).joinToString("/")).replace("/", " / "))
+            request.to?.let {
+                Group(stringResource(R.string.change_moves_to))
+                Text(visible(it).replace("/", " / "), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        (page.content as? ApprovalPage.Content.Text)?.let { Lines(it.difference) }
+    }
+}
+
+@Composable
+private fun CommandSheet(request: CommandRequest, running: Boolean) =
+    Sheet(stringResource(if (running) R.string.command_stop_ask else R.string.command_ask),
+        stringResource(R.string.command_who, visible(request.client), visible(request.device))) {
+        Body {
+            Text(visible(request.title), Modifier.padding(top = 16.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            Note(visible(request.place), Modifier.padding(bottom = 12.dp))
+        }
+        CommandLine(request)
+        if (!running) Body { Note(stringResource(R.string.command_sheet_note, visible(request.can), visible(request.undo)), Modifier.padding(top = 12.dp)) }
+    }
+
+/** The popup, grown into the page it stands for. Android's prompt covers the lower part. */
+@Composable
+private fun Sheet(title: String, detail: String, content: @Composable ColumnScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.TopCenter) {
         val most = maxHeight * 0.6f
         Surface(Modifier.widthIn(max = 600.dp).fillMaxWidth(), RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp),
@@ -101,20 +135,12 @@ private fun Sheet(page: ApprovalPage.Ready, title: String) {
                     Column(Modifier.weight(1f)) {
                         Text(title, Modifier.semantics { heading() }, color = NeedsYou.text,
                             style = if (largeText) MaterialTheme.typography.headlineMediumEmphasized else MaterialTheme.typography.displaySmallEmphasized)
-                        Text(stringResource(R.string.change_who, visible(request.client), page.device), Modifier.padding(top = 8.dp),
+                        Text(detail, Modifier.padding(top = 8.dp),
                             color = NeedsYou.soft, style = MaterialTheme.typography.bodyLarge)
                     }
                     if (!largeText) Arrows(Modifier.padding(start = 8.dp, top = 6.dp))
                 }
-                Body {
-                    Text(visible(request.name), Modifier.padding(top = 16.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                    Note(visible(listOf(request.grant, request.place).filter(String::isNotEmpty).joinToString("/")).replace("/", " / "))
-                    request.to?.let {
-                        Group(stringResource(R.string.change_moves_to))
-                        Text(visible(it).replace("/", " / "), style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-                (page.content as? ApprovalPage.Content.Text)?.let { Lines(it.difference) }
+                content()
                 Spacer(Modifier.height(22.dp))
             }
         }
@@ -123,7 +149,7 @@ private fun Sheet(page: ApprovalPage.Ready, title: String) {
 
 /** The arrows of the icon: a request on its way to the owner. */
 @Composable
-private fun Arrows(modifier: Modifier) = Canvas(modifier.size(108.dp, 48.dp)) {
+internal fun Arrows(modifier: Modifier) = Canvas(modifier.size(108.dp, 48.dp)) {
     val u = size.width / 132f
     listOf(10f to NeedsYou.trail, 50f to NeedsYou.trail, 90f to NeedsYou.arrow).forEach { (x, color) ->
         drawPath(Path().apply { moveTo(x * u, 6 * u); lineTo((x + 22) * u, 28 * u); lineTo(x * u, 50 * u) }, color,

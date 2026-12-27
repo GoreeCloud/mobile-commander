@@ -130,7 +130,7 @@ internal fun StatusIcons(over: Color) {
 
 // ---- Artwork ----
 
-internal enum class Art { ANSWERED, REFUSED, WAITING, RESTING, BLOCKED, LOST }
+internal enum class Art { ANSWERED, REFUSED, WAITING, RESTING, BLOCKED, LOST, FAILED }
 
 /** Drawn in the icon's own 108-unit space, about three times its size. The icon itself is not changed. */
 @Composable
@@ -154,6 +154,11 @@ private fun CommandArt(art: Art, c: StateColors, tall: Boolean, modifier: Modifi
             }
             Art.WAITING -> {
                 for (x in listOf(58.5f, 67.5f, 76.5f)) drawCircle(c.mark, 3.2f * u, Offset(x * u, 54 * u))
+                arrow(-14f, c.trail, u); arrow(2f, c.trail, u); arrow(18f, c.trail, u)
+            }
+            Art.FAILED -> {
+                line(c.mark, 7f, u, 67.5f to 41f, 67.5f to 55f)
+                line(c.mark, 7f, u, 67.5f to 66f, 67.5f to 66.1f)
                 arrow(-14f, c.trail, u); arrow(2f, c.trail, u); arrow(18f, c.trail, u)
             }
             Art.RESTING -> line(c.mark, 6.5f, u, 60f to 54f, 75f to 54f)
@@ -216,26 +221,32 @@ internal fun FieldButton(c: StateColors, label: String, modifier: Modifier = Mod
 /** Keeps text clear of camera cutouts and side bars when the phone is turned. */
 private val sides: WindowInsets @Composable get() = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
 
+/** Whether the floating bar is over the page. */
+internal val LocalBar = staticCompositionLocalOf { true }
+
 /** One scrolling page. The space at the end keeps the last row clear of the floating bar. */
 @Composable
 internal fun Page(content: @Composable ColumnScope.() -> Unit) {
     val canvas = MaterialTheme.colorScheme.background
+    val bar = LocalBar.current
     val band = remember { mutableStateOf(Color.Transparent) }
     Box(Modifier.fillMaxSize().imePadding()) {
         val scroll = rememberScrollState()
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             CompositionLocalProvider(LocalBand provides band) { content() }
-            Spacer(Modifier.navigationBarsPadding().height(if (largeText) 128.dp else 96.dp))
+            Spacer(Modifier.navigationBarsPadding().height(if (!bar) 64.dp else if (largeText) 128.dp else 96.dp))
         }
         Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(band.value))
+        // Says that there is more to see, because the floating bar can cover the start of it.
+        val hidden = with(LocalDensity.current) { (if (bar) 40.dp else 64.dp).roundToPx() }
+        val more by remember(scroll, hidden) { derivedStateOf { scroll.maxValue != Int.MAX_VALUE && scroll.maxValue - scroll.value > hidden } }
         // What scrolls under the floating bar and Android's own buttons fades out instead of showing through.
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             Spacer(Modifier.fillMaxWidth().height(48.dp).background(Brush.verticalGradient(listOf(canvas.copy(alpha = 0f), canvas))))
+            // Without the bar, the arrow gets a strip of its own, so it never lies over a button.
+            if (!bar && more) Spacer(Modifier.fillMaxWidth().height(48.dp).background(canvas))
             Spacer(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(canvas))
         }
-        // Says that there is more to see, because the floating bar can cover the start of it.
-        val hidden = with(LocalDensity.current) { 40.dp.roundToPx() }
-        val more by remember(scroll, hidden) { derivedStateOf { scroll.maxValue != Int.MAX_VALUE && scroll.maxValue - scroll.value > hidden } }
         if (more) {
             val scope = rememberCoroutineScope()
             // Beside the floating bar, where the page has already faded out, it covers no row and takes no tap meant for one.
@@ -244,7 +255,7 @@ internal fun Page(content: @Composable ColumnScope.() -> Unit) {
             val beside = room >= 0.dp && !largeText
             IconButton({ scope.launch { scroll.scrollTo(scroll.value + scroll.viewportSize * 2 / 3) } },
                 Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
-                    .padding(end = if (beside) minOf(room / 2, 12.dp) else 12.dp, bottom = if (beside) 16.dp else 82.dp).size(48.dp)) {
+                    .padding(end = if (beside && bar) minOf(room / 2, 12.dp) else 12.dp, bottom = if (!bar) 0.dp else if (beside) 16.dp else 82.dp).size(48.dp)) {
                 Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), Alignment.Center) {
                     Icon(Icons.more, stringResource(R.string.show_more), Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
