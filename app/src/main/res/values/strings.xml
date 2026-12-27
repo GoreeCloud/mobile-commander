@@ -244,6 +244,10 @@
         <item quantity="one">Takes effect within %1$d minute.</item>
         <item quantity="other">Takes effect within %1$d minutes.</item>
     </plurals>
+    <plurals name="web_keeps">
+        <item quantity="one">Others can remember it for %1$d minute.</item>
+        <item quantity="other">Others can remember it for %1$d minutes.</item>
+    </plurals>
     <string name="web_text">The text can come from another service. This phone shows all of it.</string>
     <plurals name="web_saved">
         <item quantity="one">The %1$d record is saved first, so this can be put back.</item>
@@ -287,7 +291,9 @@
     <string name="web_moved_next">%1$s has to ask again. Until you remove this request, it keeps waiting.</string>
     <string name="web_nothing">Nothing was changed</string>
     <string name="web_unsure">Look at it yourself</string>
-    <string name="web_only_seen">Your approval counted only for what you saw. It has to be asked for again.</string>
+    <string name="web_changed_detail">Someone changed this after you looked, so nothing was done.</string>
+    <string name="web_only_seen">Your approval counted only for the records you saw. %1$s has to ask again.</string>
+    <string name="web_only_seen_site">Your approval counted only for the versions you saw. %1$s has to ask again.</string>
     <string name="approvals_quick">Deny with one tap</string>
     <string name="approvals_quick_detail">Turning a change down then needs no fingerprint. Approving always does.</string>
     <string name="popup_waits">Something waits for you</string>

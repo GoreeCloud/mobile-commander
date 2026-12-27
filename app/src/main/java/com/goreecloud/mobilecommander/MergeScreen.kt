@@ -278,9 +278,17 @@ internal fun MergedScreen(page: ApprovalPage.Merged, back: () -> Unit, next: () 
 }
 
 @Composable
-internal fun Fact(label: Int, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics(mergeDescendants = true) {}) {
-    Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value, Modifier.weight(1f).padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End)
+internal fun Fact(label: Int, value: String) {
+    val about = @Composable { Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    val box = Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics(mergeDescendants = true) {}
+    // Large text leaves no room for both on one line.
+    if (largeText) Column(box) {
+        about()
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    } else Row(box) {
+        about()
+        Text(value, Modifier.weight(1f).padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End)
+    }
 }
 
 /** It changed before the owner could say yes. Nothing but removing it is left. */
@@ -302,12 +310,13 @@ internal fun MovedScreen(page: ApprovalPage.Moved, busy: Boolean, back: () -> Un
 @Composable
 internal fun NotMergedScreen(page: ApprovalPage.NotMerged, back: () -> Unit, again: () -> Unit) = Page {
     StateField(NeedsYou, Art.LOST, stringResource(when {
-        page.unsure -> if (page.web) R.string.web_unsure else R.string.merge_unsure
+        page.unsure -> if (page.web != null) R.string.web_unsure else R.string.merge_unsure
         page.changed -> R.string.merge_changed
-        else -> if (page.web) R.string.web_nothing else R.string.merge_nothing
-    }), page.reason)
+        else -> if (page.web != null) R.string.web_nothing else R.string.merge_nothing
+    }), if (page.changed && page.web != null) stringResource(R.string.web_changed_detail) else page.reason)
     Body {
-        if (page.changed) Text(stringResource(if (page.web) R.string.web_only_seen else R.string.merge_only_seen), Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyLarge)
+        if (page.changed) Text(page.web?.let { stringResource(if (it is SiteRequest) R.string.web_only_seen_site else R.string.web_only_seen, visible(it.client)) }
+            ?: stringResource(R.string.merge_only_seen), Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyLarge)
         MainButton(stringResource(R.string.merge_waits_now), Modifier.padding(top = 20.dp, bottom = 12.dp), onClick = again)
         OtherButton(stringResource(R.string.change_close), onClick = back)
     }

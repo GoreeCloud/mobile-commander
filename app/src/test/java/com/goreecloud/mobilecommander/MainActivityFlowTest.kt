@@ -439,8 +439,8 @@ class MainActivityFlowTest {
         assertTrue(buttons(note(ApprovalPopup.CHANGE)!!).isEmpty())
         shown("Claude asks to send photos.example.com to another server.")
         shown("Address, type A, at Porkbun")
-        shown("- 192.0.2.10")
-        shown("+ 198.51.100.7")
+        shown("-\u00a0192.0.2.10")
+        shown("+\u00a0198.51.100.7")
         shown("Takes effect within 10 minutes. All 51 records are saved first, so this can be put back.")
         absent("Approve…")
         assertEquals(0, approvalKeys.asked)
@@ -458,13 +458,23 @@ class MainActivityFlowTest {
         service.destroy()
     }
 
+    @Test fun aNewTimeIsShownBesideTheAddress() {
+        keys.desk.addWeb("w3", WebRequestTest.record("w3").replace("after: \"198.51.100.7\"\nafter-ttl: 600", "after: \"192.0.2.10\"\nafter-ttl: 3600"))
+        val service = look("Change this record?")
+        shown("Claude asks to change something in example.com.") // it does not lead to another server
+        shown("-\u00a0remembered for 600 seconds")
+        shown("+\u00a0remembered for 3600 seconds")
+        press("Approve change")
+        eventually("photos.example.com now has the new record.")
+        service.destroy()
+    }
+
     @Test fun aNewRecordShowsAllOfItsText() {
         keys.desk.addWeb("w3", WebRequestTest.record("w3", "add", "TXT", "check.example.com", null, "code=\\u202e1", ttl = 3600))
         val service = look("Add this record?")
         shown("Claude asks to add something to example.com.")
         shown("Text, type TXT, at Porkbun")
-        shown("+ remembered for 3600 seconds")
-        shown("The text can come from another service. This phone shows all of it. All 51 records are saved first, so this can be put back.")
+        shown("Others can remember it for 60 minutes. The text can come from another service. This phone shows all of it. All 51 records are saved first, so this can be put back.")
         compose.onNodeWithText("\u202e", substring = true).assertDoesNotExist() // it would turn the text round
         press("Approve record")
         eventually("Added")
@@ -475,9 +485,9 @@ class MainActivityFlowTest {
     @Test fun aRecordThatMailNeedsIsRemovedOnlyAfterAskingTwice() {
         keys.desk.addWeb("w3", WebRequestTest.record("w3", "remove", "MX", "example.com", "mail.example.net", null, careful = "remove,mail,main", priority = "10"))
         val service = look("Remove this record?")
-        shown("- mail.example.net, priority 10")
+        shown("-\u00a0mail.example.net, priority 10")
         shown("Mail finds you through this record. Without it, mail can stop arriving.")
-        shown("This is the main name of your domain.")
+        absent("This is the main name of your domain.") // one warning says enough
         absent("Approve change")
         press("Approve…")
         assertEquals(0, approvalKeys.asked)
@@ -539,7 +549,8 @@ class MainActivityFlowTest {
             eventually("Change this address?")
             press("Approve change")
             eventually(title)
-            shown(reason)
+            shown(if (title == "It changed") "Someone changed this after you looked, so nothing was done." else reason)
+            if (title == "It changed") shown("Your approval counted only for the records you saw. Claude has to ask again.")
             assertEquals(outcome, context.remote.approvals.last?.outcome)
             press("Back to Access")
         }

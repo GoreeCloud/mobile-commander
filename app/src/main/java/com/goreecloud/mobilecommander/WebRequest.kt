@@ -64,6 +64,8 @@ internal class DnsRequest private constructor(
 
     /** Whether the name leads to a server, so that a person would call it an address. */
     val address get() = type == "A" || type == "AAAA"
+    /** Whether visitors would reach another server. */
+    val leads get() = address && action == Action.CHANGE && before?.value != after?.value
 
     companion object {
         const val FIRST = "GoreeCloud domain approval 1"

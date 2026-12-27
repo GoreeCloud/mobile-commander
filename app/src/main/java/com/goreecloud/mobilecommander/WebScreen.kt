@@ -63,7 +63,7 @@ internal fun webQuestion(request: WebRequest) = stringResource(when (request) {
     is DnsRequest -> when (request.action) {
         Action.ADD -> R.string.web_ask_add
         Action.REMOVE -> R.string.web_ask_remove
-        Action.CHANGE -> if (request.address) R.string.web_ask_address else R.string.web_ask_change
+        Action.CHANGE -> if (request.leads) R.string.web_ask_address else R.string.web_ask_change
     }
 })
 
@@ -73,7 +73,7 @@ private fun webAsk(request: WebRequest, client: String) = when (request) {
     is DnsRequest -> when (request.action) {
         Action.ADD -> stringResource(R.string.web_who_add, client, visible(request.domain))
         Action.REMOVE -> stringResource(R.string.web_who_remove, client, visible(request.domain))
-        Action.CHANGE -> if (request.address && request.before?.value != request.after?.value) stringResource(R.string.web_who_address, client, visible(request.name))
+        Action.CHANGE -> if (request.leads) stringResource(R.string.web_who_address, client, visible(request.name))
             else stringResource(R.string.web_who_change, client, visible(request.domain))
     }
 }
@@ -109,12 +109,14 @@ internal fun WebWhat(request: WebRequest) {
 private fun Record(request: DnsRequest, ready: Boolean) {
     val before = request.before
     val after = request.after
-    // The time is shown only where it matters: for something new, or where it changes.
-    val times = before == null || after != null && before.ttl != after.ttl
+    // How long others remember it is part of the band only if it changes.
+    val times = before != null && after != null && before.ttl != after.ttl
     before?.let { Value(if (after == null) R.string.web_goes else R.string.web_now, it, times, Difference.Kind.REMOVED) }
     after?.let { Value(R.string.web_new, it, times, Difference.Kind.ADDED) }
     if (ready) Body {
-        request.careful.filter { it != Care.REMOVE || request.careful.size == 1 }.forEach { Warned(stringResource(when (it) {
+        // Mail says more than the two that often come with it.
+        val careful = request.careful.filterNot { it == Care.REMOVE && request.careful.size > 1 || it == Care.MAIN && Care.MAIL in request.careful }
+        careful.forEach { Warned(stringResource(when (it) {
             Care.REMOVE -> R.string.web_care_remove
             Care.MAIL -> if (request.action == Action.REMOVE && request.type == "MX") R.string.web_care_mail_remove else R.string.web_care_mail
             Care.MAIN -> R.string.web_care_main
@@ -122,9 +124,12 @@ private fun Record(request: DnsRequest, ready: Boolean) {
             Care.CERTIFICATES -> R.string.web_care_certificates
             Care.LISTED -> R.string.web_care_listed
         })) }
-        val minutes = ((before?.ttl ?: 0) + 59) / 60
+        Spacer(Modifier.height(16.dp))
+        Rule()
+        fun minutes(setting: DnsRequest.Setting?) = ((setting?.ttl ?: 0) + 59) / 60
         val notes = listOfNotNull(
-            if (minutes > 0) pluralStringResource(R.plurals.web_takes, minutes, minutes) else null,
+            if (before != null && after != null) minutes(before).let { pluralStringResource(R.plurals.web_takes, it, it) } else null,
+            if (before == null) minutes(after).let { pluralStringResource(R.plurals.web_keeps, it, it) } else null,
             if (request.type == "TXT" && after != null) stringResource(R.string.web_text) else null,
             pluralStringResource(R.plurals.web_saved, request.records, request.records))
         Note(notes.joinToString(" "), Modifier.padding(top = 14.dp))
@@ -136,7 +141,7 @@ private fun Value(label: Int, setting: DnsRequest.Setting, times: Boolean, kind:
     Body { Note(stringResource(label), Modifier.padding(top = 16.dp)) }
     val value = setting.priority?.let { stringResource(R.string.web_priority, setting.value, it) } ?: setting.value
     val lines = listOfNotNull(value, if (times) pluralStringResource(R.plurals.web_remembered, setting.ttl, setting.ttl) else null)
-    Lines(Difference(lines.map { Difference.Line(kind, it) }, 0, 0), top = 6)
+    Lines(Difference(lines.map { Difference.Line(kind, it) }, 0, 0), top = 6, glued = true)
 }
 
 @Composable
@@ -200,7 +205,7 @@ internal fun WebDoneScreen(page: ApprovalPage.WebDone, back: () -> Unit, next: (
             is DnsRequest -> stringResource(when (request.action) {
                 Action.ADD -> R.string.web_done_add_detail
                 Action.REMOVE -> R.string.web_done_remove_detail
-                Action.CHANGE -> if (request.address && request.before?.value != request.after?.value) R.string.web_done_address_detail else R.string.web_done_change_detail
+                Action.CHANGE -> if (request.leads) R.string.web_done_address_detail else R.string.web_done_change_detail
             }, name)
         }
     }

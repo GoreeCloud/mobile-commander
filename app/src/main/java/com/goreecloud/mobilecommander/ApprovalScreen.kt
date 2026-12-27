@@ -210,9 +210,10 @@ private fun Warning(text: String) = Text(text, Modifier.padding(top = 14.dp), st
 @Composable
 internal fun lineColors() = if (isSystemInDarkTheme()) Color(0xFF9BD9B9) to Color(0xFFFFB4A3) else Color(0xFF175A3D) to Color(0xFFA3331C)
 
-/** Long lines wrap, so nothing can hide beyond the edge of the screen. Signs say the same as the colors. */
+/** Long lines wrap, so nothing can hide beyond the edge of the screen. Signs say the same as the colors. [glued] keeps the sign
+ * beside a long value that has no blank to break at. */
 @Composable
-internal fun Lines(difference: Difference, top: Int = 14) {
+internal fun Lines(difference: Difference, top: Int = 14, glued: Boolean = false) {
     val dark = isSystemInDarkTheme()
     val (plus, minus) = lineColors()
     val type = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
@@ -224,7 +225,7 @@ internal fun Lines(difference: Difference, top: Int = 14) {
                 Difference.Kind.REMOVED -> Triple("- ", if (dark) Color(0xFF3B1D17) else Color(0xFFF9E1DB), minus)
                 else -> Triple("  ", Color.Transparent, MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val said = ApprovalPopup.said(LocalContext.current, line, sign)
+            val said = ApprovalPopup.said(LocalContext.current, line, if (glued) sign.replace(' ', '\u00a0') else sign)
             Column(Modifier.fillMaxWidth().background(ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = 24.dp, vertical = 3.dp)) {
                 Text(said, style = if (line.kind == Difference.Kind.SKIPPED) MaterialTheme.typography.bodySmall else type, color = color)

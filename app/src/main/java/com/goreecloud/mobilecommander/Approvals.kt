@@ -176,9 +176,9 @@ internal sealed interface ApprovalPage {
     }
     class Merged(val request: MergeRequest, val asTested: Boolean?, val atMillis: Long, val more: Boolean) : ApprovalPage
     /** A yes that led to no merge. The words of the computer that merges only choose the title here. */
-    class NotMerged(val reason: String, val web: Boolean = false) : ApprovalPage {
-        val changed get() = if (web) reason.contains("It changed after you looked") else reason.startsWith("It changed")
-        val unsure get() = !reason.contains(if (web) "nothing was changed" else "nothing was merged", ignoreCase = true)
+    class NotMerged(val reason: String, val web: WebRequest? = null) : ApprovalPage {
+        val changed get() = if (web != null) reason.contains("It changed after you looked") else reason.startsWith("It changed")
+        val unsure get() = !reason.contains(if (web != null) "nothing was changed" else "nothing was merged", ignoreCase = true)
     }
     /** A change to the domain or the website. [now] can only take the approval away. */
     class Web(override val request: WebRequest, override val more: Int, val now: ApprovalHub.Now, override val denyKeys: Boolean) : ApprovalPage, Answerable {
@@ -489,7 +489,7 @@ internal class Approvals(private val app: Context) {
                             hub.decide(shown.request.change, decision, reply.until, hex(reply.signature), reply.deny)
                         } catch (e: ApprovalHub.Refused) {
                             if (merge == null && web == null || decision == ChangeRequest.Decision.DISCARD) throw e
-                            return@work ApprovalPage.NotMerged(e.reason, web != null)
+                            return@work ApprovalPage.NotMerged(e.reason, web)
                         }
                         val command = shown.request as? CommandRequest
                         when {
