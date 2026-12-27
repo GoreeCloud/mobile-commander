@@ -80,7 +80,7 @@ internal class CommandRuns(private val app: Context, private val approvals: Appr
         val result = ApprovalPage.Ran(run.request, outcome, approvals.waiting > 0)
         val here = (approvals.page as? ApprovalPage.Running)?.request?.change == change
         if (here) approvals.show(result) else unseen = result
-        if (!here || !watched()) approvals.popup.ran(result)
+        if (!here || !front || !watched()) approvals.popup.ran(result)
     }
 
     private companion object {
