@@ -173,7 +173,10 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
     fun quiet(change: String) = manager.cancel(change, RUN)
 
     fun ran(result: ApprovalPage.Ran) = say(ranTitle(app, result.outcome), ranDetail(app, result),
-        if (result.outcome.worked) R.drawable.popup_done else R.drawable.popup_careful)
+        if (result.outcome.worked) R.drawable.popup_done else R.drawable.popup_careful, stays = true)
+
+    /** The result was seen on its page. */
+    fun ranSeen() = manager.cancel(RESULT)
 
     private fun change(ready: ApprovalPage.Ready, token: String): Notification.Builder {
         val request = ready.request
@@ -304,11 +307,11 @@ internal class ApprovalPopup(private val app: Context, private val approvals: Ap
 
     private fun channel() = manager.createNotificationChannel(NotificationChannel(CHANNEL, app.getString(R.string.approvals), NotificationManager.IMPORTANCE_HIGH))
 
-    /** A short popup that goes away by itself. */
-    fun say(title: String, text: String, icon: Int) {
+    /** A short popup. It goes away by itself right after a tap. A command can end much later, so its result [stays] until it is seen. */
+    fun say(title: String, text: String, icon: Int, stays: Boolean = false) {
         channel()
         manager.notify(RESULT, base().setSmallIcon(icon).setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(look()).setAutoCancel(true).setTimeoutAfter(RESULT_MILLIS).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setContentIntent(look()).setAutoCancel(true).setTimeoutAfter(if (stays) 0 else RESULT_MILLIS).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(base().setSmallIcon(icon).setContentTitle(title).build()).build())
     }
 

@@ -139,3 +139,9 @@ Rollback: revert the pull request. No stored data changed.
 - While it runs, **Stop it** ends it with one tap. The phone says how it went and shows the end of what it wrote.
 - The hub learned a third kind of request. A phone hears only about the kinds that its version of the app can show.
 - This needs a hub that knows commands and the program gc-run. Without them nothing changes.
+
+## 0.1.0-dev.13, December 27, 2026
+
+- Fixed: leaving the app while a command ran on its page showed no popup, so **Stop it** was out of reach until the app was opened again. The popup now appears when the app leaves the screen, and goes when its page is back.
+- A command that was stopped from the popup shows **Stopping** on its page too.
+- How a command went stays in the notifications until it is seen. It used to vanish after eight seconds, also when the command ended minutes later.
