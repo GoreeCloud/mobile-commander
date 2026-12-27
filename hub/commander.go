@@ -26,6 +26,7 @@ var (
 	errEnded   = errors.New("the session ended")
 	changeName = regexp.MustCompile(`^e[1-9][0-9]{0,9}$`)
 	mergeName  = regexp.MustCompile(`^m[1-9][0-9]{0,9}$`)
+	webName    = regexp.MustCompile(`^w[1-9][0-9]{0,9}$`)
 	runName    = regexp.MustCompile(`^r[1-9][0-9]{0,9}$`)
 )
 
@@ -47,31 +48,33 @@ type session struct {
 }
 
 // desks reads which programs open a session: one for changes to files and, if the owner wants
-// them, one for merges on GitHub and one for commands. Without the file, approvals are off.
-func (s *Store) desks() (files, merges, commands *Commander, err error) {
+// them, one for merges on GitHub, one for commands and one for the domain and the website. Without
+// the file, approvals are off.
+func (s *Store) desks() (files, merges, commands, web *Commander, err error) {
 	info, err := os.Lstat(s.path(commanderFile))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, nil, nil
+		return nil, nil, nil, nil, nil
 	}
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
-		return nil, nil, nil, errors.New("commander.json must be a file only you can open (chmod 600)")
+		return nil, nil, nil, nil, errors.New("commander.json must be a file only you can open (chmod 600)")
 	}
 	data, err := os.ReadFile(s.path(commanderFile))
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	var conf struct {
 		Command  []string `json:"command"`
 		Merges   []string `json:"merges"`
 		Commands []string `json:"commands"`
+		Web      []string `json:"web"`
 	}
 	good := func(command []string) bool { return len(command) > 0 && filepath.IsAbs(command[0]) }
 	if json.Unmarshal(data, &conf) != nil || !good(conf.Command) || conf.Merges != nil && !good(conf.Merges) ||
-		conf.Commands != nil && !good(conf.Commands) {
-		return nil, nil, nil, errors.New("commander.json needs commands that start with a full path")
+		conf.Commands != nil && !good(conf.Commands) || conf.Web != nil && !good(conf.Web) {
+		return nil, nil, nil, nil, errors.New("commander.json needs commands that start with a full path")
 	}
 	if conf.Merges != nil {
 		merges = newCommander(conf.Merges)
@@ -80,7 +83,11 @@ func (s *Store) desks() (files, merges, commands *Commander, err error) {
 	if conf.Commands != nil {
 		commands = newCommander(conf.Commands)
 	}
-	return newCommander(conf.Command), merges, commands, nil
+	if conf.Web != nil {
+		web = newCommander(conf.Web)
+		web.limit = 50 * time.Second // it asks the service several times before and after a change
+	}
+	return newCommander(conf.Command), merges, commands, web, nil
 }
 
 func newCommander(command []string) *Commander {

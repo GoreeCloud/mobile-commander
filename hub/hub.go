@@ -62,19 +62,20 @@ type Hub struct {
 	links           map[string]*link
 	asked           map[string]*question
 	strangers       map[string]time.Time
-	commander       *Commander        // nil while approvals are off
-	merges          *Commander        // nil while the owner has not set up merges
-	commands        *Commander        // nil while the owner has not set up commands
-	offers          map[string]string // approval keys that wait for the owner, by phone name
-	news            [3]news           // one for each of the things a phone can know
-	changed         chan struct{}     // closed when news changes
-	look            chan struct{}     // asks watch to look now instead of at its next turn
+	commander       *Commander         // nil while approvals are off
+	merges          *Commander         // nil while the owner has not set up merges
+	commands        *Commander         // nil while the owner has not set up commands
+	web             *Commander         // nil while the owner has not set up changes to a domain or a website
+	offers          map[string]string  // approval keys that wait for the owner, by phone name
+	news            [knowsWeb + 1]news // one for each of the things a phone can know
+	changed         chan struct{}      // closed when news changes
+	look            chan struct{}      // asks watch to look now instead of at its next turn
 }
 
 func newHub(s *Store) *Hub {
 	return &Hub{store: s, poll: 40 * time.Second, hand: 4 * time.Second, ans: 15 * time.Second,
 		links: map[string]*link{}, asked: map[string]*question{}, strangers: map[string]time.Time{},
-		offers: map[string]string{}, news: [3]news{{Tag: "none"}, {Tag: "none"}, {Tag: "none"}}, changed: make(chan struct{}), look: make(chan struct{}, 1)}
+		offers: map[string]string{}, news: [knowsWeb + 1]news{{Tag: "none"}, {Tag: "none"}, {Tag: "none"}, {Tag: "none"}}, changed: make(chan struct{}), look: make(chan struct{}, 1)}
 }
 
 func (h *Hub) tls() (*tls.Config, error) {

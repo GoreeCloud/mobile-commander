@@ -56,3 +56,4 @@ Tested on simulated Android 11, 16 and 17. The emulator checks compare nothing b
 
 - **Approving merges:** a pull request with its tests and every changed line, in the look the founder approved on December 25, 2026. Nothing offers merges to a phone until the owner sets up the merge program. See [Approving merges](MERGES.md).
 - **Approving commands:** one exact command with what it can do, a way to stop it, and how it went, in the look the founder approved on December 25, 2026. Nothing offers commands to a phone until the owner sets up the program that runs them. See [Approving commands](COMMANDS.md).
+- **Approving changes to a domain or a website:** one DNS record or an older version of a website, with what is there now and what would be there, in the look the founder approved on December 27, 2026. Nothing offers them to a phone until the owner sets up the program that makes them. See [Approving changes to a domain or a website](WEB.md).

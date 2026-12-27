@@ -95,6 +95,10 @@ internal fun ChangeScreen(back: () -> Unit) {
         is ApprovalPage.Moved -> MovedScreen(page, approvals.busy, back) { title, decision ->
             activity?.let { approvals.decide(it, title, page, decision) }
         }
+        is ApprovalPage.Web -> key(page) { WebScreen(page, approvals.busy, back) { title, decision ->
+            activity?.let { approvals.decide(it, title, page, decision) }
+        } }
+        is ApprovalPage.WebDone -> WebDoneScreen(page, back) { approvals.load() }
         is ApprovalPage.Merged -> MergedScreen(page, back) { approvals.load() }
         is ApprovalPage.NotMerged -> NotMergedScreen(page, back) { approvals.load() }
         ApprovalPage.Loading -> Message(Good, Art.WAITING, stringResource(R.string.change_loading), stringResource(R.string.change_loading_detail), back)
@@ -208,12 +212,12 @@ internal fun lineColors() = if (isSystemInDarkTheme()) Color(0xFF9BD9B9) to Colo
 
 /** Long lines wrap, so nothing can hide beyond the edge of the screen. Signs say the same as the colors. */
 @Composable
-internal fun Lines(difference: Difference) {
+internal fun Lines(difference: Difference, top: Int = 14) {
     val dark = isSystemInDarkTheme()
     val (plus, minus) = lineColors()
     val type = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
     val noBreak = stringResource(R.string.change_no_line_break)
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = top.dp)) {
         difference.lines.forEach { line ->
             val (sign, ground, color) = when (line.kind) {
                 Difference.Kind.ADDED -> Triple("+ ", if (dark) Color(0xFF12332A) else Color(0xFFD9EFE3), plus)

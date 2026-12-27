@@ -47,6 +47,7 @@ const (
 	knowsFiles = iota
 	knowsMerges
 	knowsCommands
+	knowsWeb
 )
 
 // knows is what a phone says about itself. It never hears about a kind of request that it does not
@@ -58,8 +59,10 @@ func knows(r *http.Request) int {
 		return knowsFiles
 	case asked.Get("commands") != "1":
 		return knowsMerges
+	case asked.Get("web") != "1":
+		return knowsCommands
 	}
-	return knowsCommands
+	return knowsWeb
 }
 
 func (h *Hub) latest(level int) (news, chan struct{}) {
@@ -68,7 +71,7 @@ func (h *Hub) latest(level int) (news, chan struct{}) {
 	return h.news[level], h.changed
 }
 
-func (h *Hub) announce(now [3]news) {
+func (h *Hub) announce(now [knowsWeb + 1]news) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if now == h.news {
@@ -88,6 +91,8 @@ func (h *Hub) desk(change string) *Commander {
 		return h.merges
 	case runName.MatchString(change):
 		return h.commands
+	case webName.MatchString(change):
+		return h.web
 	}
 	return nil
 }
@@ -138,16 +143,16 @@ type waits struct {
 // changes asks what waits and tells every waiting phone. If only some of the programs answer, a
 // phone still hears about what those hold.
 func (h *Hub) changes(ctx context.Context, level int) (waits, error) {
-	var now [3]news
+	var now [knowsWeb + 1]news
 	var all waits
 	var answered bool
 	var failed error
 	// Commands go last, so a phone starts with them: they lapse, and someone is waiting for them.
-	desks := [3]struct {
+	desks := [knowsWeb + 1]struct {
 		from  *Commander
 		name  *regexp.Regexp
 		first bool
-	}{{h.commander, changeName, false}, {h.merges, mergeName, true}, {h.commands, runName, false}}
+	}{{h.commander, changeName, false}, {h.merges, mergeName, true}, {h.commands, runName, false}, {h.web, webName, true}}
 	var result waits
 	var err error
 	for i, d := range desks {
@@ -202,7 +207,7 @@ func (h *Hub) watch(ctx context.Context, every time.Duration) {
 	defer tick.Stop()
 	for {
 		if h.commander != nil && h.approverHere() {
-			h.changes(ctx, knowsCommands)
+			h.changes(ctx, knowsWeb)
 		}
 		select {
 		case <-tick.C:
@@ -349,7 +354,7 @@ func (h *Hub) approvals(w http.ResponseWriter, r *http.Request, p Phone) bool {
 		http.NotFound(w, r)
 	case len(parts) == 1:
 		answer(h.desk(parts[0]).call(r.Context(), "read_proposal", object{"change": parts[0]}))
-	case len(parts) == 2 && mergeName.MatchString(parts[0]) && parts[1] == "now":
+	case len(parts) == 2 && (mergeName.MatchString(parts[0]) || webName.MatchString(parts[0])) && parts[1] == "now":
 		answer(h.desk(parts[0]).call(r.Context(), "read_proposal", object{"change": parts[0], "part": "now"}))
 	case len(parts) == 2 && runName.MatchString(parts[0]) && parts[1] == "outcome":
 		answer(h.desk(parts[0]).call(r.Context(), "read_outcome", object{"change": parts[0]}))

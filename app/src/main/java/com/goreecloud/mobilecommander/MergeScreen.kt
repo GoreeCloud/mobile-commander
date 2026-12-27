@@ -70,6 +70,11 @@ private fun Asked(page: ApprovalPage.Merge, busy: Boolean, sure: Boolean, first:
         Body {
             What(request)
             if (!ready) NotReady(page, client) else {
+                request.site?.let { Row(Modifier.padding(top = 14.dp)) {
+                    Icon(Icons.web, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.merge_publishes, visible(it.address)), style = MaterialTheme.typography.titleMedium)
+                } }
                 if (page.guard) Warned(stringResource(R.string.merge_guard))
                 if (page.unseen) Warned(stringResource(R.string.merge_unseen))
                 Spacer(Modifier.height(8.dp))
@@ -77,6 +82,10 @@ private fun Asked(page: ApprovalPage.Merge, busy: Boolean, sure: Boolean, first:
                 careful.take(MOST_CAREFUL).forEach { (n, file) ->
                     LinkRow(Icons.careful, visible(file.name), stringResource(if (file.unseen) R.string.merge_cannot_show else R.string.merge_look),
                         tint = MaterialTheme.colorScheme.error) { open("/$n") }
+                    Rule()
+                }
+                request.site?.let {
+                    LookRow(R.string.merge_see, it.look)
                     Rule()
                 }
                 LinkRow(Icons.passed, stringResource(R.string.merge_tests), summary(page.tests)) { open("tests") }
@@ -89,7 +98,7 @@ private fun Asked(page: ApprovalPage.Merge, busy: Boolean, sure: Boolean, first:
             Spacer(Modifier.height(20.dp))
             if (ready) {
                 if (twice && !sure) MainButton(stringResource(R.string.change_allow_first), Modifier.padding(bottom = 12.dp), !busy, first)
-                else MainButton(stringResource(if (twice) R.string.change_allow_sure else R.string.merge_allow), Modifier.padding(bottom = 12.dp), !busy) {
+                else MainButton(stringResource(if (twice) R.string.change_allow_sure else if (request.site != null) R.string.merge_allow_publish else R.string.merge_allow), Modifier.padding(bottom = 12.dp), !busy) {
                     decide(prompt, Decision.APPLY)
                 }
             }
@@ -253,7 +262,7 @@ private fun FilePage(file: MergeFile, up: () -> Unit) = Page {
 internal fun MergedScreen(page: ApprovalPage.Merged, back: () -> Unit, next: () -> Unit) = Page {
     val context = LocalContext.current
     StateField(if (page.asTested == false) NeedsYou else Good, Art.ANSWERED, stringResource(R.string.merge_merged), stringResource(when (page.asTested) {
-        true -> R.string.merge_as_tested
+        true -> if (page.request.site != null) R.string.merge_as_tested_site else R.string.merge_as_tested
         false -> R.string.merge_not_as_tested
         null -> R.string.merge_unknown_as_tested
     }), action = if (page.more) stringResource(R.string.change_next) else null, onAction = next)
@@ -269,7 +278,7 @@ internal fun MergedScreen(page: ApprovalPage.Merged, back: () -> Unit, next: () 
 }
 
 @Composable
-private fun Fact(label: Int, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics(mergeDescendants = true) {}) {
+internal fun Fact(label: Int, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics(mergeDescendants = true) {}) {
     Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(value, Modifier.weight(1f).padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End)
 }
@@ -277,11 +286,13 @@ private fun Fact(label: Int, value: String) = Row(Modifier.fillMaxWidth().paddin
 /** It changed before the owner could say yes. Nothing but removing it is left. */
 @Composable
 internal fun MovedScreen(page: ApprovalPage.Moved, busy: Boolean, back: () -> Unit, decide: (String, Decision) -> Unit) = Page {
-    val refuse = stringResource(R.string.merge_refuse_title)
-    StateField(NeedsYou, Art.LOST, stringResource(R.string.merge_changed), stringResource(R.string.merge_moved_detail))
+    val merge = page.request as? MergeRequest
+    val refuse = stringResource(if (merge != null) R.string.merge_refuse_title else R.string.change_refuse_title)
+    StateField(NeedsYou, Art.LOST, stringResource(R.string.merge_changed), stringResource(if (merge != null) R.string.merge_moved_detail else R.string.web_moved_detail))
     Body {
-        What(page.request)
-        Text(stringResource(R.string.merge_moved_next, visible(page.request.client)), Modifier.padding(top = 14.dp, bottom = 20.dp), style = MaterialTheme.typography.bodyLarge)
+        if (merge != null) What(merge)
+        (page.request as? WebRequest)?.let { WebWhat(it) }
+        Text(stringResource(if (merge != null) R.string.merge_moved_next else R.string.web_moved_next, visible(page.request.client)), Modifier.padding(top = 14.dp, bottom = 20.dp), style = MaterialTheme.typography.bodyLarge)
         MainButton(stringResource(R.string.merge_moved_remove), Modifier.padding(bottom = 12.dp), !busy) { decide(refuse, Decision.DISCARD) }
         OtherButton(stringResource(R.string.change_close), onClick = back)
     }
@@ -291,12 +302,12 @@ internal fun MovedScreen(page: ApprovalPage.Moved, busy: Boolean, back: () -> Un
 @Composable
 internal fun NotMergedScreen(page: ApprovalPage.NotMerged, back: () -> Unit, again: () -> Unit) = Page {
     StateField(NeedsYou, Art.LOST, stringResource(when {
-        page.unsure -> R.string.merge_unsure
+        page.unsure -> if (page.web) R.string.web_unsure else R.string.merge_unsure
         page.changed -> R.string.merge_changed
-        else -> R.string.merge_nothing
+        else -> if (page.web) R.string.web_nothing else R.string.merge_nothing
     }), page.reason)
     Body {
-        if (page.changed) Text(stringResource(R.string.merge_only_seen), Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyLarge)
+        if (page.changed) Text(stringResource(if (page.web) R.string.web_only_seen else R.string.merge_only_seen), Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyLarge)
         MainButton(stringResource(R.string.merge_waits_now), Modifier.padding(top = 20.dp, bottom = 12.dp), onClick = again)
         OtherButton(stringResource(R.string.change_close), onClick = back)
     }
