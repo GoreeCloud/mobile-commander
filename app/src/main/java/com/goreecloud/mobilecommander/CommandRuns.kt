@@ -18,6 +18,8 @@ internal class CommandRuns(private val app: Context, private val approvals: Appr
 
     /** Whether the owner looks at the page right now. Set by that page. */
     var watched: () -> Boolean = { false }
+    /** Whether the app is on the screen. Away from it, only the popup can say that a command runs and offer to stop it. */
+    private var front = false
     /** A result that nobody has looked at yet. */
     var unseen: ApprovalPage.Ran? = null
         private set
@@ -28,12 +30,22 @@ internal class CommandRuns(private val app: Context, private val approvals: Appr
         val change = run.request.change
         val known = change in running
         running[change] = run
-        // Its own page says it already. Android's prompt may still be closing, so the page may not have the focus yet.
-        if (approvals.page === run) approvals.popup.quiet(change) else approvals.popup.runs(run)
+        tell(run)
         if (!known) look(change, turn, 0)
     }
 
-    fun seen(): ApprovalPage.Ran? = unseen.also { unseen = null }
+    /** The app came to the screen or left it. */
+    fun front(now: Boolean) {
+        front = now
+        if (now && approvals.page is ApprovalPage.Ran) approvals.popup.ranSeen()
+        running.values.toList().forEach(::tell)
+    }
+
+    /** Its own page says it already. Android's prompt may still be closing, so the page may not have the focus yet. */
+    private fun tell(run: ApprovalPage.Running) =
+        if (front && approvals.shows(run)) approvals.popup.quiet(run.request.change) else approvals.popup.runs(run)
+
+    fun seen(): ApprovalPage.Ran? = unseen?.also { unseen = null; approvals.popup.ranSeen() }
 
     fun clear() {
         turn++
@@ -68,7 +80,7 @@ internal class CommandRuns(private val app: Context, private val approvals: Appr
         val result = ApprovalPage.Ran(run.request, outcome, approvals.waiting > 0)
         val here = (approvals.page as? ApprovalPage.Running)?.request?.change == change
         if (here) approvals.show(result) else unseen = result
-        if (!here || !watched()) approvals.popup.ran(result)
+        if (!here || !front || !watched()) approvals.popup.ran(result)
     }
 
     private companion object {

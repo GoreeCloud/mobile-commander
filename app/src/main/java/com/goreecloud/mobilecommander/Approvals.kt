@@ -431,6 +431,13 @@ internal class Approvals(private val app: Context) {
     /** What a command came to, while its page is open. */
     fun show(result: ApprovalPage.Ran) { if (!busy && page is ApprovalPage.Running) page = result else popup.ran(result) }
 
+    /** Whether the page is about this command. If it was stopped from the popup meanwhile, the page says so now. */
+    fun shows(run: ApprovalPage.Running): Boolean {
+        if ((page as? ApprovalPage.Running)?.request?.change != run.request.change) return false
+        if (!busy) page = run
+        return true
+    }
+
     fun close(redrawn: Boolean) {
         this.redrawn = redrawn
         if (busy || redrawn) return

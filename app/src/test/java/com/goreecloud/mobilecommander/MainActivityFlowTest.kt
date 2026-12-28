@@ -519,6 +519,26 @@ class MainActivityFlowTest {
         assertNull(context.remote.approvals.runs.unseen)
     }
 
+    @Test fun aResultWaitsUntilItIsSeen() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        keys.desk.addCommand("r3")
+        waits(1)
+        eventually("A change waits")
+        press("Look at it")
+        eventually("Run this?")
+        press("Approve")
+        eventually("Running")
+        scenario!!.moveToState(Lifecycle.State.CREATED)
+        keys.desk.outcome = CommandOutcome("finished", 0, 300, null, "ready\n", false)
+        later { title(note(ApprovalPopup.RESULT)) == "It worked" }
+        assertEquals(0L, note(ApprovalPopup.RESULT)!!.timeoutAfter)
+        scenario!!.moveToState(Lifecycle.State.RESUMED)
+        eventually("It worked")
+        assertNull(note(ApprovalPopup.RESULT))
+        service.destroy()
+    }
+
     @Test fun aCommandThatFailedOrGotLostIsNeverCalledDone() {
         val service = setUpApprovals()
         eventually("Connected")
@@ -560,6 +580,36 @@ class MainActivityFlowTest {
         // Leaving and coming back finds it again.
         keys.desk.running += "r3"
         absent("Stop it")
+        service.destroy()
+    }
+
+    @Test fun leavingTheAppKeepsStopWithinReach() {
+        keys.desk.addCommand("r3")
+        val service = setUpApprovals()
+        eventually("Connected")
+        waits(1)
+        eventually("A change waits")
+        press("Look at it")
+        eventually("Run this?")
+        press("Approve")
+        eventually("Running")
+        assertNull(running("r3"))
+        scenario!!.moveToState(Lifecycle.State.CREATED)
+        later { title(running("r3")) == "Running" }
+        assertEquals(listOf("Stop it"), buttons(running("r3")!!))
+        // Back on its page, the popup is not needed.
+        scenario!!.moveToState(Lifecycle.State.RESUMED)
+        later { running("r3") == null }
+        shown("Stop it")
+        // Stopped from the popup, the page knows.
+        scenario!!.moveToState(Lifecycle.State.CREATED)
+        later { title(running("r3")) == "Running" }
+        sheet(running("r3")!!, "Stop it")
+        later { title(running("r3")) == "Stopping" }
+        scenario!!.moveToState(Lifecycle.State.RESUMED)
+        eventually("Stopping")
+        absent("Stop it")
+        assertNull(running("r3"))
         service.destroy()
     }
 

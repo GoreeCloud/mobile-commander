@@ -251,6 +251,11 @@ class MainActivity : ComponentActivity() {
 
     // ---- Leaving ----
 
+    override fun onStart() {
+        super.onStart()
+        remote.approvals.runs.front(true)
+    }
+
     override fun onResume() {
         super.onResume()
         notificationsAllowed = RemoteAccessService.canNotify(this)
@@ -264,7 +269,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) screenPrivacy.onLeft()
+        if (!isChangingConfigurations) {
+            screenPrivacy.onLeft()
+            remote.approvals.runs.front(false)
+        }
         super.onStop()
     }
 
