@@ -44,7 +44,7 @@ internal interface ApprovalHub {
     fun now(change: String): Now
     /** How a command goes, or went. */
     fun outcome(change: String): CommandOutcome
-    /** For a merge, whether the main version is now exactly what was tested. Null if nobody could say. */
+    /** Whether the result is exactly what was approved, for a merge, the domain or the website. Null if nobody could say. */
     fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?): Boolean?
 }
 
@@ -171,15 +171,21 @@ internal sealed interface ApprovalPage {
         val unseen get() = request.unseen || files.any { it.unseen }
     }
     /** The pull request or the main version moved on, so this request can never be approved any more. */
-    class Moved(override val request: MergeRequest, override val more: Int, override val denyKeys: Boolean) : ApprovalPage, Answerable {
+    class Moved(override val request: Ask, override val more: Int, override val denyKeys: Boolean) : ApprovalPage, Answerable {
         override val approvable get() = false
     }
     class Merged(val request: MergeRequest, val asTested: Boolean?, val atMillis: Long, val more: Boolean) : ApprovalPage
     /** A yes that led to no merge. The words of the computer that merges only choose the title here. */
-    class NotMerged(val reason: String) : ApprovalPage {
-        val changed get() = reason.startsWith("It changed")
-        val unsure get() = !reason.contains("nothing was merged", ignoreCase = true)
+    class NotMerged(val reason: String, val web: WebRequest? = null) : ApprovalPage {
+        val changed get() = if (web != null) reason.contains("It changed after you looked") else reason.startsWith("It changed")
+        val unsure get() = !reason.contains(if (web != null) "nothing was changed" else "nothing was merged", ignoreCase = true)
     }
+    /** A change to the domain or the website. [now] can only take the approval away. */
+    class Web(override val request: WebRequest, override val more: Int, val now: ApprovalHub.Now, override val denyKeys: Boolean) : ApprovalPage, Answerable {
+        override val approvable get() = now.ready && !now.moved
+    }
+    /** [checked] says whether the new state is there. Null if it does not show yet. */
+    class WebDone(val request: WebRequest, val checked: Boolean?, val atMillis: Long, val more: Boolean) : ApprovalPage
     /** One exact command that would run outside the sandbox. */
     class Command(override val request: CommandRequest, override val more: Int, override val denyKeys: Boolean) : ApprovalPage, Answerable {
         override val approvable get() = true
@@ -226,6 +232,12 @@ internal object ApprovalDesk {
                 else ApprovalPage.Command(request, waiting.changes.size - 1, denyKeys)
         }
         if (MergeRequest.isMerge(change)) return merge(hub, waiting, statement)
+        if (WebRequest.isWeb(change)) {
+            val request = WebRequest.parse(statement.text, change) ?: return ApprovalPage.Unsafe(altered = false)
+            val now = hub.now(change)
+            val denyKeys = waiting.denyKeys && statement.denyKeys
+            return if (now.moved) ApprovalPage.Moved(request, waiting.changes.size - 1, denyKeys) else ApprovalPage.Web(request, waiting.changes.size - 1, now, denyKeys)
+        }
         val request = ChangeRequest.parse(statement.text, change) ?: return ApprovalPage.Unsafe(altered = false)
         val content = when (request.action) {
             ChangeRequest.Action.EDIT, ChangeRequest.Action.CREATE -> {
@@ -463,6 +475,7 @@ internal class Approvals(private val app: Context) {
                                 remember(Outcome.APPROVED, name)
                                 popup.answered(shown.request.change)
                             }
+                            is ApprovalPage.WebDone -> { remember(Outcome.APPROVED, name); popup.answered(shown.request.change) }
                             is ApprovalPage.Merged -> { remember(Outcome.APPROVED, name); popup.answered(shown.request.change) }
                             is ApprovalPage.NotMerged -> remember(if (next.unsure) Outcome.UNSURE else Outcome.REFUSED, name)
                             is ApprovalPage.Unsure -> remember(Outcome.UNSURE, name)
@@ -471,15 +484,17 @@ internal class Approvals(private val app: Context) {
                         }
                     }) { hub ->
                         val merge = shown.request as? MergeRequest
+                        val web = shown.request as? WebRequest
                         val asTested = try {
                             hub.decide(shown.request.change, decision, reply.until, hex(reply.signature), reply.deny)
                         } catch (e: ApprovalHub.Refused) {
-                            if (merge == null || decision == ChangeRequest.Decision.DISCARD) throw e
-                            return@work ApprovalPage.NotMerged(e.reason)
+                            if (merge == null && web == null || decision == ChangeRequest.Decision.DISCARD) throw e
+                            return@work ApprovalPage.NotMerged(e.reason, web)
                         }
                         val command = shown.request as? CommandRequest
                         when {
                             merge != null && decision == ChangeRequest.Decision.APPLY -> ApprovalPage.Merged(merge, asTested, System.currentTimeMillis(), shown.more > 0)
+                            web != null && decision == ChangeRequest.Decision.APPLY -> ApprovalPage.WebDone(web, asTested, System.currentTimeMillis(), shown.more > 0)
                             command != null && decision == ChangeRequest.Decision.APPLY -> ApprovalPage.Running(command, shown.denyKeys, System.currentTimeMillis())
                             shown is ApprovalPage.Running -> ApprovalPage.Running(shown.request, shown.denyKeys, shown.sinceMillis, stopping = true)
                             else -> ApprovalPage.Done(decision, shown.request.name, shown.more > 0,

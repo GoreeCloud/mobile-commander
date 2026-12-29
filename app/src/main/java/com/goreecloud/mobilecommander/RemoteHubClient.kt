@@ -77,7 +77,7 @@ internal class RemoteHubClient(private val address: String, private val sockets:
     override fun hello() { call("GET", "/v1/hello", null) }
 
     override fun next(known: String?): HubConnection.Message? =
-        call("GET", if (known == null) "/v1/next" else "/v1/next?waiting=$known&merges=1&commands=1", null)?.let {
+        call("GET", if (known == null) "/v1/next" else "/v1/next?waiting=$known&merges=1&commands=1&web=1", null)?.let {
             read(it) {
                 if (has("waiting")) HubConnection.Changes(getString("waiting").also(::plain), getInt("count").coerceIn(0, 100))
                 else HubConnection.Question(getString("id"), getString("read"))
@@ -87,7 +87,7 @@ internal class RemoteHubClient(private val address: String, private val sockets:
     override fun offer(key: String): Boolean =
         call("POST", "/v1/approval-key", JSONObject().put("key", key))?.let { read(it) { getBoolean("confirmed") } } ?: false
 
-    override fun changes(): ApprovalHub.Waiting = read(ask("/v1/changes?merges=1&commands=1")) {
+    override fun changes(): ApprovalHub.Waiting = read(ask("/v1/changes?merges=1&commands=1&web=1")) {
         fun names(of: JSONArray?) = (0 until (of?.length() ?: 0)).map { of!!.getString(it).also(::plain) }
         ApprovalHub.Waiting(visible(getString("device")).take(64), names(getJSONArray("changes")), optBoolean("deny_keys"), optBoolean("partial"),
             names(optJSONArray("running")))
@@ -111,7 +111,9 @@ internal class RemoteHubClient(private val address: String, private val sockets:
 
     override fun now(change: String): ApprovalHub.Now = read(ask("/v1/changes/${plain(change)}/now")) {
         val problems = getJSONArray("problems")
-        ApprovalHub.Now(getBoolean("ready"), getBoolean("moved"), MergeTest.list(getJSONArray("tests")) ?: throw IOException("unknown test"),
+        // Only a merge has tests, and it always has some.
+        val tests = if (MergeRequest.isMerge(change)) MergeTest.list(getJSONArray("tests")) ?: throw IOException("unknown test") else emptyList()
+        ApprovalHub.Now(getBoolean("ready"), getBoolean("moved"), tests,
             (0 until problems.length()).map { visible(problems.getString(it)).take(300) })
     }
 
@@ -124,7 +126,8 @@ internal class RemoteHubClient(private val address: String, private val sockets:
     override fun decide(change: String, decision: ChangeRequest.Decision, until: String, signature: String, deny: DenyKey?): Boolean? {
         val done = ask("/v1/decision", JSONObject().put("change", change).put("decision", decision.word).put("until", until).put("signature", signature)
             .apply { if (deny != null) put("deny_key", deny.key).put("vouched", deny.vouched) })
-        return if (done.has("as_tested") && !done.isNull("as_tested")) read(done) { getBoolean("as_tested") } else null
+        val result = if (WebRequest.isWeb(change)) "checked" else "as_tested"
+        return if (done.has(result) && !done.isNull(result)) read(done) { getBoolean(result) } else null
     }
 
     private fun ask(path: String, body: JSONObject? = null) =

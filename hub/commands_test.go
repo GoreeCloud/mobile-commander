@@ -103,7 +103,7 @@ func TestTheOwnerChoosesTheCommandProgram(t *testing.T) {
 		`{"command":["/bin/a"],"commands":["b"]}`: false, `{"commands":["/bin/b"]}`: false,
 	} {
 		os.WriteFile(s.path(commanderFile), []byte(text), 0o600)
-		_, merges, commands, err := s.desks()
+		_, merges, commands, _, err := s.desks()
 		if (err == nil) != good || merges != nil || good && commands == nil {
 			t.Fatal(text, merges, commands, err)
 		}

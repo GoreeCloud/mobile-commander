@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.22
+**Internal revision:** rev.24
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-25T02:09:31+00:00
+**Last edited:** 2026-12-29T14:01:00+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -139,3 +139,11 @@ Rollback: revert the pull request. No stored data changed.
 - While it runs, **Stop it** ends it with one tap. The phone says how it went and shows the end of what it wrote.
 - The hub learned a third kind of request. A phone hears only about the kinds that its version of the app can show.
 - This needs a hub that knows commands and the program gc-run. Without them nothing changes.
+
+## 0.1.0-dev.13, December 27, 2026
+
+- New: approving a change to a DNS record at Porkbun, or an older version of a website at Cloudflare Pages, in the look the founder approved on December 27, 2026. See [Approving changes to a domain or a website](WEB.md).
+- A merge that also publishes a website says so, links to the finished version, and calls its button **Approve and publish**.
+- This needs a hub that knows these requests and the program gc-web. Without them nothing changes.
+
+- Emulator checks now establish the deny-only key in the first popup denial before testing removed web requests, and verify that a moved DNS record is discarded with that key, never applied. No change to approval or authentication behavior.

@@ -73,6 +73,17 @@ class MergeRequestTest {
         assertNull(MergeFile.list("{\"files\":[{\"path\":\"a\"}]}".toByteArray()))
     }
 
+    @Test fun aWebsiteThatAMergePublishesIsPartOfTheSignedText() {
+        val plain = statement("m3", tests(), files())
+        assertNull(MergeRequest.parse(plain, "m3")!!.site)
+        val good = plain.replace("approval 1", "approval 2") + "publishes: \"www.example.com\"\nlook: \"https://0a1b2c3d.garden.pages.dev\"\n"
+        val site = MergeRequest.parse(good, "m3")!!.site!!
+        assertEquals("www.example.com" to "https://0a1b2c3d.garden.pages.dev", site.address to site.look)
+        for ((from, to) in listOf("approval 2" to "approval 1", "approval 2" to "approval 3", "publishes: \"www.example.com\"\n" to "", "\"www.example.com\"" to "\"\"", "https://" to "http://",
+            ".pages.dev" to ".example.org", "publishes" to "publish")) assertNull("$from -> $to", MergeRequest.parse(good.replace(from, to), "m3"))
+        assertNull(MergeRequest.parse(plain.replace("approval 1", "approval 2"), "m3"))
+    }
+
     private fun show(patch: String, added: Int, removed: Int) = MergeFile.patch(patch, added, removed)?.run {
         lines.joinToString("|") { mapOf(Kind.SAME to " ", Kind.ADDED to "+", Kind.REMOVED to "-", Kind.SKIPPED to "~")[it.kind] + it.text + if (it.open) "$" else "" }
     }

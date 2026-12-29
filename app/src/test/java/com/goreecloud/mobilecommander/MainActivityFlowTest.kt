@@ -155,6 +155,11 @@ class MainActivityFlowTest {
             statements[change] = statement
             waiting.add(0, change)
         }
+        fun addWeb(change: String, statement: String) {
+            statements[change] = statement
+            waiting.add(0, change)
+            now = ApprovalHub.Now(true, false, emptyList(), emptyList())
+        }
         @Volatile var outcome: CommandOutcome? = CommandOutcome("running", null, null, null, "", false)
         override fun outcome(change: String) = outcome ?: throw ApprovalHub.Away()
         lateinit var now: ApprovalHub.Now
@@ -404,6 +409,172 @@ class MainActivityFlowTest {
         keys.desk.parts["m3 tests"] = MergeRequestTest.tests("android" to "passed")
         press("Look at it")
         eventually("Don’t trust this")
+        service.destroy()
+    }
+
+    @Test fun aMergeThatPublishesAWebsiteSaysSoAndShowsItFirst() {
+        keys.desk.addMerge("m3")
+        keys.desk.statements["m3"] = keys.desk.statements.getValue("m3").replace("merge approval 1", "merge approval 2") +
+            "publishes: \"www.example.com\"\nlook: \"https://0a1b2c3d.garden.pages.dev\"\n"
+        val service = look("Merge this?")
+        shown("This also publishes it on www.example.com.")
+        press("Look at it first")
+        opened("https://0a1b2c3d.garden.pages.dev")
+        absent("Approve merge")
+        press("Approve and publish")
+        eventually("The main version is now exactly what the tests checked. The website follows in a few minutes.")
+        service.destroy()
+    }
+
+    // ---- The domain and the website ----
+
+    private fun opened(address: String) = shadowOf(context as Application).nextStartedActivity.let {
+        assertEquals(Intent.ACTION_VIEW to address, it.action to it.dataString)
+    }
+
+    @Test fun aRecordIsShownAsItIsAndWillBeAndSignedExactly() {
+        keys.desk.addWeb("w3", WebRequestTest.record("w3"))
+        val service = look("Change this address?")
+        // The popup neither says what it is nor offers to approve it.
+        assertTrue(buttons(note(ApprovalPopup.CHANGE)!!).isEmpty())
+        shown("Claude asks to send photos.example.com to another server.")
+        shown("Address, type A, at Porkbun")
+        shown("-\u00a0192.0.2.10")
+        shown("+\u00a0198.51.100.7")
+        shown("Takes effect within 10 minutes. All 51 records are saved first, so this can be put back.")
+        absent("Approve…")
+        assertEquals(0, approvalKeys.asked)
+        press("Approve change")
+        eventually("photos.example.com now leads to the new server.")
+        shown("New address")
+        shown("Works everywhere by")
+        assertEquals("Change photos.example.com", approvalKeys.title)
+        val (change, decision, until, signature) = keys.desk.decisions.single()
+        assertEquals("w3" to "apply", change to decision)
+        assertTrue(checked(approvalKeys.pair!!, keys.desk.statements["w3"] + "decision: apply\nuntil: $until\n", signature))
+        assertNull(note(ApprovalPopup.CHANGE))
+        press("Back to Access")
+        lastDecision("You approved photos.example.com at ")
+        service.destroy()
+    }
+
+    @Test fun aNewTimeIsShownBesideTheAddress() {
+        keys.desk.addWeb("w3", WebRequestTest.record("w3").replace("after: \"198.51.100.7\"\nafter-ttl: 600", "after: \"192.0.2.10\"\nafter-ttl: 3600"))
+        val service = look("Change this record?")
+        shown("Claude asks to change something in example.com.") // it does not lead to another server
+        shown("-\u00a0remembered for 600 seconds")
+        shown("+\u00a0remembered for 3600 seconds")
+        press("Approve change")
+        eventually("photos.example.com now has the new record.")
+        service.destroy()
+    }
+
+    @Test fun aNewRecordShowsAllOfItsText() {
+        keys.desk.addWeb("w3", WebRequestTest.record("w3", "add", "TXT", "check.example.com", null, "code=\\u202e1", ttl = 3600))
+        val service = look("Add this record?")
+        shown("Claude asks to add something to example.com.")
+        shown("Text, type TXT, at Porkbun")
+        shown("Others can remember it for 60 minutes. The text can come from another service. This phone shows all of it. All 51 records are saved first, so this can be put back.")
+        compose.onNodeWithText("\u202e", substring = true).assertDoesNotExist() // it would turn the text round
+        press("Approve record")
+        eventually("Added")
+        absent("Works everywhere by")
+        service.destroy()
+    }
+
+    @Test fun aRecordThatMailNeedsIsRemovedOnlyAfterAskingTwice() {
+        keys.desk.addWeb("w3", WebRequestTest.record("w3", "remove", "MX", "example.com", "mail.example.net", null, careful = "remove,mail,main", priority = "10"))
+        val service = look("Remove this record?")
+        shown("-\u00a0mail.example.net, priority 10")
+        shown("Mail finds you through this record. Without it, mail can stop arriving.")
+        absent("This is the main name of your domain.") // one warning says enough
+        absent("Approve change")
+        press("Approve…")
+        assertEquals(0, approvalKeys.asked)
+        press("Yes, I am sure")
+        eventually("Removed")
+        shown("example.com no longer has this record.")
+        service.destroy()
+    }
+
+    @Test fun anOlderWebsiteCanBeLookedAtAndApproved() {
+        keys.desk.addWeb("w3", WebRequestTest.version("w3"))
+        val service = look("Go back to this version?")
+        shown("Claude asks to change your public website.")
+        shown("www.example.com")
+        shown("garden, at Cloudflare Pages")
+        shown("Newer")
+        shown("Older")
+        press("Look at the older version")
+        opened("https://bbbbbbbb.garden.pages.dev")
+        press("Approve going back")
+        eventually("Older version live")
+        assertEquals("Go back to an older website", approvalKeys.title)
+        press("Back to Access")
+        lastDecision("You approved www.example.com at ")
+        service.destroy()
+    }
+
+    @Test fun aWebChangeThatIsNotReadyOrMovedOnCannotBeApproved() {
+        keys.desk.addWeb("w3", WebRequestTest.record("w3"))
+        keys.desk.now = ApprovalHub.Now(false, false, emptyList(), listOf("Porkbun says that this would not work."))
+        val service = look("Not ready yet")
+        shown("Porkbun says that this would not work.")
+        absent("Approve change")
+        press("Decide later")
+        keys.desk.now = ApprovalHub.Now(true, true, emptyList(), emptyList())
+        press("Look at it")
+        eventually("It changed")
+        shown("photos.example.com")
+        absent("Approve change")
+        press("Remove this request")
+        eventually("Turned down")
+        shown("Nothing was changed: photos.example.com stays as it is.")
+        assertEquals("discard", keys.desk.decisions.single()[1])
+        service.destroy()
+    }
+
+    @Test fun aWebChangeThatDidNotHappenIsNeverCalledDone() {
+        val service = setUpApprovals()
+        eventually("Connected")
+        for ((reason, title, outcome) in listOf(
+            Triple("Nothing was changed. It changed after you looked.", "It changed", Approvals.Outcome.REFUSED),
+            Triple("Nothing was changed. Porkbun refused it.", "Nothing was changed", Approvals.Outcome.REFUSED),
+            Triple("Nobody said whether it was changed. Look there before you ask again.", "Look at it yourself", Approvals.Outcome.UNSURE))) {
+            keys.desk.addWeb("w3", WebRequestTest.record("w3"))
+            keys.desk.refuse = reason
+            waits(1)
+            eventually("A change waits")
+            press("Look at it")
+            eventually("Change this address?")
+            press("Approve change")
+            eventually(title)
+            shown(if (title == "It changed") "Someone changed this after you looked, so nothing was done." else reason)
+            if (title == "It changed") shown("Your approval counted only for the records you saw. Claude has to ask again.")
+            assertEquals(outcome, context.remote.approvals.last?.outcome)
+            press("Back to Access")
+        }
+        // Said to be done, but it does not show, or it is something else.
+        keys.desk.refuse = null
+        for ((checked, says) in listOf(null to "Porkbun said yes, but does not show it yet.", false to "But what is there now is not exactly what you approved. Look at it yourself.")) {
+            keys.desk.addWeb("w3", WebRequestTest.record("w3"))
+            keys.desk.asTested = checked
+            waits(1)
+            eventually("A change waits")
+            press("Look at it")
+            eventually("Change this address?")
+            press("Approve change")
+            eventually(says)
+            absent("photos.example.com now leads to the new server.")
+            press("Back to Access")
+        }
+        service.destroy()
+    }
+
+    @Test fun aWebChangeWithAnUnknownLineIsNotTrusted() {
+        keys.desk.addWeb("w3", WebRequestTest.record("w3") + "also: x\n")
+        val service = look("Don’t trust this")
+        absent("Approve change")
         service.destroy()
     }
 

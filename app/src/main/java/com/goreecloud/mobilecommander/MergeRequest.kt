@@ -23,13 +23,18 @@ internal interface Ask {
 internal class MergeRequest private constructor(
     override val statement: String, override val change: String, override val asked: Instant, override val client: String,
     val repository: String, val pull: Int, val title: String, val branch: String, val public: Boolean,
-    val tests: String, val files: String, val guard: Boolean, val unseen: Boolean) : Ask {
+    val tests: String, val files: String, val guard: Boolean, val unseen: Boolean, val site: Site?) : Ask {
+
+    /** The public website that this merge changes too, and the finished version to look at first. */
+    class Site(val address: String, val look: String)
 
     val project get() = repository.substringAfterLast('/')
     override val name get() = "$project #$pull"
 
     companion object {
         private const val FIRST = "GoreeCloud merge approval 1"
+        /** The same with two more lines, for a project from which a website is built. */
+        private const val PUBLISHES = "GoreeCloud merge approval 2"
         private val LINES = listOf("change", "nonce", "asked", "client", "grant", "repository", "pull", "title", "head", "branch", "main",
             "method", "public", "tests", "files", "guard", "unseen")
         private val NAME = Regex("m[1-9][0-9]{0,9}")
@@ -43,8 +48,13 @@ internal class MergeRequest private constructor(
         fun parse(text: String, wanted: String): MergeRequest? {
             if (text.length > 16_384 || !text.endsWith("\n")) return null
             val lines = text.dropLast(1).split('\n')
-            if (lines.size != LINES.size + 1 || lines[0] != FIRST) return null
-            val facts = LINES.zip(lines.drop(1)).associate { (key, line) ->
+            val keys = when (lines[0]) {
+                FIRST -> LINES
+                PUBLISHES -> LINES + listOf("publishes", "look")
+                else -> return null
+            }
+            if (lines.size != keys.size + 1) return null
+            val facts = keys.zip(lines.drop(1)).associate { (key, line) ->
                 if (!line.startsWith("$key: ")) return null
                 key to line.substring(key.length + 2)
             }
@@ -56,10 +66,12 @@ internal class MergeRequest private constructor(
             if (!isMerge(wanted) || fact("change") != wanted || fact("nonce").length < 16 || fact("method") !in listOf("merge", "squash")) return null
             if (!COMMIT.matches(fact("head")) || !COMMIT.matches(fact("main")) || !HASH.matches(fact("tests")) || !HASH.matches(fact("files"))) return null
             if (words("grant") == null) return null
+            val site = if (keys === LINES) null else Site(words("publishes")?.takeIf(String::isNotEmpty) ?: return null,
+                words("look")?.takeIf(WebRequest::isLook) ?: return null)
             return MergeRequest(text, wanted, asked, words("client") ?: return null, repository,
                 fact("pull").toIntOrNull()?.takeIf { it > 0 && "$it" == fact("pull") } ?: return null,
                 words("title") ?: return null, words("branch")?.takeIf(String::isNotEmpty) ?: return null, yes("public") ?: return null,
-                fact("tests"), fact("files"), yes("guard") ?: return null, yes("unseen") ?: return null)
+                fact("tests"), fact("files"), yes("guard") ?: return null, yes("unseen") ?: return null, site)
         }
     }
 }

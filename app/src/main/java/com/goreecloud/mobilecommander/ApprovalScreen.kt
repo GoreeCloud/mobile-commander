@@ -95,6 +95,10 @@ internal fun ChangeScreen(back: () -> Unit) {
         is ApprovalPage.Moved -> MovedScreen(page, approvals.busy, back) { title, decision ->
             activity?.let { approvals.decide(it, title, page, decision) }
         }
+        is ApprovalPage.Web -> key(page) { WebScreen(page, approvals.busy, back) { title, decision ->
+            activity?.let { approvals.decide(it, title, page, decision) }
+        } }
+        is ApprovalPage.WebDone -> WebDoneScreen(page, back) { approvals.load() }
         is ApprovalPage.Merged -> MergedScreen(page, back) { approvals.load() }
         is ApprovalPage.NotMerged -> NotMergedScreen(page, back) { approvals.load() }
         ApprovalPage.Loading -> Message(Good, Art.WAITING, stringResource(R.string.change_loading), stringResource(R.string.change_loading_detail), back)
@@ -206,21 +210,22 @@ private fun Warning(text: String) = Text(text, Modifier.padding(top = 14.dp), st
 @Composable
 internal fun lineColors() = if (isSystemInDarkTheme()) Color(0xFF9BD9B9) to Color(0xFFFFB4A3) else Color(0xFF175A3D) to Color(0xFFA3331C)
 
-/** Long lines wrap, so nothing can hide beyond the edge of the screen. Signs say the same as the colors. */
+/** Long lines wrap, so nothing can hide beyond the edge of the screen. Signs say the same as the colors. [glued] keeps the sign
+ * beside a long value that has no blank to break at. */
 @Composable
-internal fun Lines(difference: Difference) {
+internal fun Lines(difference: Difference, top: Int = 14, glued: Boolean = false) {
     val dark = isSystemInDarkTheme()
     val (plus, minus) = lineColors()
     val type = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
     val noBreak = stringResource(R.string.change_no_line_break)
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = top.dp)) {
         difference.lines.forEach { line ->
             val (sign, ground, color) = when (line.kind) {
                 Difference.Kind.ADDED -> Triple("+ ", if (dark) Color(0xFF12332A) else Color(0xFFD9EFE3), plus)
                 Difference.Kind.REMOVED -> Triple("- ", if (dark) Color(0xFF3B1D17) else Color(0xFFF9E1DB), minus)
                 else -> Triple("  ", Color.Transparent, MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val said = ApprovalPopup.said(LocalContext.current, line, sign)
+            val said = ApprovalPopup.said(LocalContext.current, line, if (glued) sign.replace(' ', '\u00a0') else sign)
             Column(Modifier.fillMaxWidth().background(ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = 24.dp, vertical = 3.dp)) {
                 Text(said, style = if (line.kind == Difference.Kind.SKIPPED) MaterialTheme.typography.bodySmall else type, color = color)

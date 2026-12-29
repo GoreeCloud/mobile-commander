@@ -5,7 +5,7 @@ throwaway one on this computer, reached through adb, and is deleted afterwards.
 """
 import json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
 
-import command_check, merge_check, stand_in_commander, stand_in_commands, stand_in_merges
+import command_check, merge_check, stand_in_commander, stand_in_commands, stand_in_merges, stand_in_web, web_check
 
 ADDRESS = "127.0.0.1:8455"
 CODE = re.compile(r"(?:[A-Z2-7]{5}-){4}[A-Z2-7]{5}")
@@ -20,7 +20,7 @@ class Hub:
         self.changes.mkdir()
         conf = pathlib.Path(self.folder) / "commander.json"
         conf.write_text(json.dumps({name: [sys.executable, str(pathlib.Path(program.__file__).resolve()), str(self.changes)]
-                                    for name, program in (("command", stand_in_commander), ("merges", stand_in_merges), ("commands", stand_in_commands))}))
+                                    for name, program in (("command", stand_in_commander), ("merges", stand_in_merges), ("commands", stand_in_commands), ("web", stand_in_web))}))
         conf.chmod(0o600)
 
     def run(self, command, *args, text=None):
@@ -220,6 +220,9 @@ def popup(ui, hub, decided):
     stand_in_commander.propose(hub.changes, "e9", "Notes/new.md", None, b"hello\n")
     told(ui, new)
     press(ui, shade(ui, new), "Deny")
+    time.sleep(3)
+    ui.require((hub.changes / "e9.json").exists() and not decided("e9", "discard"),
+               "the first Deny cannot sign before the screen lock")
     unlock(ui)
     ui.require(until(lambda: decided("e9", "discard")), "the first Deny takes the screen lock")
     stand_in_commander.propose(hub.changes, "e10", "Notes/new.md", None, b"hello\n")
@@ -310,6 +313,8 @@ def approvals(ui, hub):
     ui.wait("You approved backup-times.md at ", prefix=True)
     ui.passed("the Access page says what was approved")
     merge_check.check(ui, hub, unlock)
+    # The popup test must be the first denial: it proves the real screen-lock prompt
+    # and then sets up the deny-only key that the later web and command tests use.
     popup(ui, hub, decided)
     ui.capture("light-change-refused")
     ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
@@ -319,6 +324,7 @@ def approvals(ui, hub):
     ui.tap("Back to Access")
     ui.wait("You turned down old.md at ", prefix=True)
     ui.capture("light-last-decision")
+    web_check.check(ui, hub, unlock)
     command_check.check(ui, hub, sys.modules[__name__])
     stand_in_commander.propose(hub.changes, "e13", "Notes/new.md", None, b"hello\n")
     ui.wait("A change waits", seconds=60)
