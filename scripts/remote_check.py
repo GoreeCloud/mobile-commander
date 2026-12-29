@@ -220,6 +220,9 @@ def popup(ui, hub, decided):
     stand_in_commander.propose(hub.changes, "e9", "Notes/new.md", None, b"hello\n")
     told(ui, new)
     press(ui, shade(ui, new), "Deny")
+    time.sleep(3)
+    ui.require((hub.changes / "e9.json").exists() and not decided("e9", "discard"),
+               "the first Deny cannot sign before the screen lock")
     unlock(ui)
     ui.require(until(lambda: decided("e9", "discard")), "the first Deny takes the screen lock")
     stand_in_commander.propose(hub.changes, "e10", "Notes/new.md", None, b"hello\n")
@@ -310,7 +313,8 @@ def approvals(ui, hub):
     ui.wait("You approved backup-times.md at ", prefix=True)
     ui.passed("the Access page says what was approved")
     merge_check.check(ui, hub, unlock)
-    web_check.check(ui, hub, unlock)
+    # The popup test must be the first denial: it proves the real screen-lock prompt
+    # and then sets up the deny-only key that the later web and command tests use.
     popup(ui, hub, decided)
     ui.capture("light-change-refused")
     ui.adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
@@ -320,6 +324,7 @@ def approvals(ui, hub):
     ui.tap("Back to Access")
     ui.wait("You turned down old.md at ", prefix=True)
     ui.capture("light-last-decision")
+    web_check.check(ui, hub, unlock)
     command_check.check(ui, hub, sys.modules[__name__])
     stand_in_commander.propose(hub.changes, "e13", "Notes/new.md", None, b"hello\n")
     ui.wait("A change waits", seconds=60)

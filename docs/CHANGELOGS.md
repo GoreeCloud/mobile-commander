@@ -1,8 +1,8 @@
 # Changelogs
 
-**Internal revision:** rev.23
+**Internal revision:** rev.24
 **Document edition:** 1.0.0
-**Last edited:** 2026-12-27T07:40:00+00:00
+**Last edited:** 2026-12-29T14:01:00+00:00
 **Status:** Development candidate; no release
 
 2026-12-10: Initial repository and documentation planning baseline; no software release, device support verification or runtime changes. Future entries require exact revision, actual changes, evidence and known limitations.
@@ -145,3 +145,5 @@ Rollback: revert the pull request. No stored data changed.
 - New: approving a change to a DNS record at Porkbun, or an older version of a website at Cloudflare Pages, in the look the founder approved on December 27, 2026. See [Approving changes to a domain or a website](WEB.md).
 - A merge that also publishes a website says so, links to the finished version, and calls its button **Approve and publish**.
 - This needs a hub that knows these requests and the program gc-web. Without them nothing changes.
+
+- Emulator checks now establish the deny-only key in the first popup denial before testing removed web requests, and verify that a moved DNS record is discarded with that key, never applied. No change to approval or authentication behavior.

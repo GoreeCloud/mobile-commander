@@ -42,6 +42,10 @@ def check(ui, hub, unlock):
     ui.require(not ui.match(ui.nodes(), "Approve change"), "a record that is not the same any more cannot be approved")
     ui.tap("Remove this request")
     ui.wait("Turned down")
+    ui.require((hub.changes / "discard-w3").read_text() == "deny key"
+               and not (hub.changes / "w3.json").exists()
+               and not (hub.changes / "apply-w3").exists(),
+               "a moved record is removed with the deny-only key, never applied")
     ui.tap("Back to Access")
 
     web.version(hub.changes, "w4")
