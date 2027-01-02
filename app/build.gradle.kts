@@ -27,6 +27,6 @@ dependencies {
     implementation("androidx.compose.foundation:foundation:1.13.1")
     implementation("androidx.compose.material3:material3:1.5.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("org.robolectric:robolectric:4.19")
     testImplementation("androidx.compose.ui:ui-test-junit4:1.13.1")
 }
